@@ -18,6 +18,13 @@
   #info b { color:var(--fg); }
   #status { position:fixed; inset:0; display:grid; place-items:center; font-size:15px; color:var(--muted); pointer-events:none; }
   #ui button.foto { background:transparent; outline:1px solid #666; }
+  /* Telefonis: vaatenupud ühes keritavas reas nagu toad üleval, 📷 nupp jääb paremas servas alati nähtavaks (30.11) */
+  @media (max-width: 760px) {
+    #ui { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:1px; }
+    #ui::-webkit-scrollbar, #toad::-webkit-scrollbar { display:none; }
+    #ui button { flex:none; }
+    #ui button.foto { position:sticky; right:0; background:#111; box-shadow:-10px 0 10px #111; }
+  }
   /* „Vaata fotot“: päris foto täisekraanil */
   #foto { position:fixed; inset:0; z-index:10; background:rgba(0,0,0,.92); }
   #foto[hidden] { display:none; }
@@ -78,13 +85,11 @@
 <div id="info"><b id="pealkiri">Elutuba</b><span id="vihje"> · lohista = vaata ringi · ratas/näpud = liigu edasi-tagasi<br>
 3D-tuur on loodud AI abil päris fotode põhjal ja on illustreeriv. Täpse olukorra näed kohapeal.</span></div>
 <div id="legend" hidden>
-  <button class="on" data-kiht="piir"><i style="background:#ffd23f"></i>Katastripiir (Maa-amet)</button>
   <button class="on" data-kiht="aed"><i class="aed"></i>Aed</button>
   <button class="on" data-kiht="puud"><i class="puu"></i>Puud ja põõsad</button>
   <small id="puuArvud"></small>
   <button class="on" data-kiht="fotod"><i class="foto"></i>Fotod (klõps avab)</button>
-  <small>Täpse piiri määrab maamõõtja.</small>
-  <small>Ortofoto ja kataster: Maa- ja Ruumiamet 2026</small>
+  <small>Ortofoto: Maa- ja Ruumiamet 2026</small>
 </div>
 <button id="kompass" hidden aria-label="Põhi üles" title="Põhi üles"><svg viewBox="0 0 48 48" aria-hidden="true">
   <text x="24" y="13" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="system-ui, sans-serif">P</text>
@@ -555,18 +560,15 @@ function uuendaSildid() {
   }
 }
 
-// Krunt: stiliseeritud 3D-kaart (29.11). Maa- ja Ruumiameti ortofoto + katastripiir 56801:001:0408 + lihtsustatud hooned. 0 krediiti.
+// Krunt: stiliseeritud 3D-kaart (29.11). Maa- ja Ruumiameti ortofoto + lihtsustatud hooned. 0 krediiti.
 // Lähteandmed L-EST97 (EPSG:3301). Kohalik teljestik: x = ida − E0, z = −(põhi − N0), y üles, 1 ühik = 1 m.
 const E0 = 536798, N0 = 6470225; // ≈ krundi keskpunkt
 const KRUNT = {
-  pindala: 1785,
   orto: { url: "../krunt/ortofoto-0408.jpg", ida: [536746, 536850], pohi: [6470173, 6470277], // 104 × 104 m, 2048 px, kiht EESTIFOTO
     // kaetakse kõrvalt võetud maapinnaga (pildi pikslid): ala = hulknurk, proov = [x, y, laius, kõrgus]
     kata: [{ nimi: "matkaauto (naabri maja varjus)", ala: [[1316, 902], [1350, 948], [1236, 1052], [1197, 1000]], proov: [1235, 1055, 60, 40] }] },
-  piir: [[536766.86, 6470215.06], [536789.67, 6470194.01], [536829.74, 6470234.58], [536807.67, 6470256.38]], // [ida, põhi], kataster ky_kehtiv
   // ehitisregistri põhiplaan: [põhi, ida] (registris x = põhi, y = ida). Ortofotol peaaegu lame eterniitkatus.
   // aed: Maert märkis 29.11 kaardil (?margi=1), sirgestatud ristkülikuks (nihe ≤ 0,6 m). Vahed tänava poolel = väravad.
-  // Aed on katastripiiriga sama kujuga (29,95 × 58,72 m, 1759 m²), aga ~4,6 m lääne pool: edel +3,9, loode +2,6, kagu −3,6, tänav −2,9 m.
   aed: [[[536762.6, 6470214.28], [536783.96, 6470193.29], [536825.13, 6470235.16], [536823.81, 6470236.46]],
         [[536820.74, 6470239.47], [536819.49, 6470240.71]],
         [[536818.22, 6470241.95], [536803.77, 6470256.16], [536762.6, 6470214.28]]],
@@ -615,8 +617,8 @@ const KRUNT = {
     [536787.87, 6470201.72, "poosas", 1], [536785.59, 6470211.11, "puu", 0], [536778.88, 6470214.68, "ounapuu", 0], [536776.92, 6470212.85, "poosas", 1],
     [536773.2, 6470221.93, "poosas", 2], [536805.28, 6470249.62, "poosas", 1], [536778.99, 6470204.67, "poosas", 1], [536774.39, 6470210.66, "poosas", 1]],
   mootkava: { algus: [536772.31, 6470200.53], suund: -44.5, pikkus: 10 }, // maapinnal 3 m edelaaiast väljas, aiaga paralleelne, 2 m lõigud
-  // samm 3 (30.11): rõdu fotod (originaalid/aed → ../krunt/fotod/, 1600 px JPG; Maert kinnitas kohad) + 4 majafotot (suvi, Maerdi
-  // kollaažist lõigatud, ~536 px; originaalid puuduvad). EXIF-is GPS-i pole: koht ja suund hinnatud fotodelt ja ortofotolt (aknad,
+  // samm 3 (30.11): rõdu fotod (originaalid/aed → ../krunt/fotod/, 1600 px JPG; Maert kinnitas kohad) + majafotod (aia poolt suvi, Maerdi
+  // kollaažist lõigatud, ~536 px; ülejäänud 3 sügisel, 1500 px). EXIF-is GPS-i pole: koht ja suund hinnatud fotodelt ja ortofotolt (aknad,
   // kuusk, postkast, naabrimajad). koht = [ida, põhi], korgus = silmade kõrgus (m), suund = kompassikraadid (0 = põhi, päripäeva),
   // nupp = 📷 nupu kaugus postist vaate suunas (m, miinus = fotograafi taga, et nupp ei läheks maja peale). Järjekord = fotovaataja nooled.
   fotod: [
@@ -624,9 +626,10 @@ const KRUNT = {
     { foto: "IMG_8224.jpg", nimi: "Rõdult edela poole", koht: [536796.15, 6470237.65], korgus: 4, suund: 204, nupp: 9 },
     { foto: "IMG_8225.jpg", nimi: "Rõdult lääne poole", koht: [536796.15, 6470237.65], korgus: 4, suund: 265, nupp: 9 },
     { foto: "maja-aed.jpg", nimi: "Maja aia poolt", koht: [536789.5, 6470225.5], korgus: 1.6, suund: 46, nupp: -3, suvi: true },
-    { foto: "maja-pohi.jpg", nimi: "Maja põhja poolt", koht: [536806, 6470259], korgus: 1.6, suund: 186, nupp: -3, suvi: true },
-    { foto: "maja-tanav.jpg", nimi: "Maja tänava poolt", koht: [536816.4, 6470252.2], korgus: 1.6, suund: 224, nupp: -3, suvi: true },
-    { foto: "maja-ida.jpg", nimi: "Maja ida poolt", koht: [536825.5, 6470241], korgus: 1.6, suund: 266, nupp: -3, suvi: true },
+    // 3 sügisfotot (Maert 30.11) asendavad tänava poolt tehtud suvefotod, millele AI oli lisanud olematuid detaile
+    { foto: "maja-pohi-sugis.jpg", nimi: "Maja põhja poolt", koht: [536806, 6470259], korgus: 1.6, suund: 186, nupp: -3 },
+    { foto: "maja-tanav-sugis.jpg", nimi: "Maja tänava poolt", koht: [536816.4, 6470252.2], korgus: 1.6, suund: 224, nupp: -3 },
+    { foto: "maja-ida-sugis.jpg", nimi: "Maja kagu poolt", koht: [536815.6, 6470230.1], korgus: 1.6, suund: 313, nupp: -3 }, // otse otsaseina ees
   ],
 };
 const FOTO_NURK = THREE.MathUtils.degToRad(60); // kiilu laius kaardil (päris vaatenurk on laiem, aga kiilud kattuksid)
@@ -781,25 +784,8 @@ function ehitaKrunt() {
   maa.rotation.x = -Math.PI / 2; // pildi ülaserv = põhi
   maa.position.set(c.x, 0, -c.y);
   g.add(maa);
-  // väljaspool krunti tumedam: ruut, mille sees on krundikujuline auk
-  const piir = KRUNT.piir.map(([e, n]) => v2(e, n));
-  const valis = new THREE.Shape([v2(ida[0], pohi[0]), v2(ida[1], pohi[0]), v2(ida[1], pohi[1]), v2(ida[0], pohi[1])]);
-  valis.holes.push(new THREE.Path(piir));
-  const tume = new THREE.Mesh(new THREE.ShapeGeometry(valis), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
-  tume.rotation.x = -Math.PI / 2;
-  tume.position.y = 0.03;
-  const piirG = new THREE.Group(), aedG = new THREE.Group();
-  piirG.add(tume);
-  // piirijoon: kollane lint maapinnal
-  const piirMat = new THREE.MeshBasicMaterial({ color: 0xffd23f });
-  piir.forEach((a, i) => {
-    const b = piir[(i + 1) % piir.length];
-    const lint = new THREE.Mesh(new THREE.BoxGeometry(a.distanceTo(b) + 0.3, 0.12, 0.3), piirMat);
-    lint.position.set((a.x + b.x) / 2, 0.08, -(a.y + b.y) / 2);
-    lint.rotation.y = Math.atan2(b.y - a.y, b.x - a.x);
-    piirG.add(lint);
-  });
-  // aed: püstine poolläbipaistev valge sein 1,2 m, ülemine latt ja postid ~2,5 m tagant (eristub maapinnal olevast piirist)
+  const aedG = new THREE.Group();
+  // aed: püstine poolläbipaistev valge sein 1,2 m, ülemine latt ja postid ~2,5 m tagant
   const aedMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   const lattMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const postGeo = new THREE.BoxGeometry(0.12, 1.3, 0.12);
@@ -824,7 +810,7 @@ function ehitaKrunt() {
       }
     });
   });
-  g.add(piirG, aedG);
+  g.add(aedG);
   // maja: seinad põhiplaani järgi, kaldkatus fotode järgi (KRUNT.maja.katus), aknad, rõdu. Seinad hallid nagu fotodel, katus eterniithall, räästaserv tume.
   const majaKuju = KRUNT.maja.nurgad.map(([n, e]) => v2(e, n));
   const h = Math.max(...KRUNT.maja.katus.kirde), majaG = new THREE.Group();
@@ -911,7 +897,7 @@ function ehitaKrunt() {
   paike.position.set(-30, 60, 40); // lõuna-edela poolt
   g.add(paike);
   const kesk = majaKuju.reduce((s, p) => s.add(p), new THREE.Vector2()).divideScalar(majaKuju.length);
-  g.userData = { klikitav: majaG.children, majaKohal: new THREE.Vector3(kesk.x, h + 2, -kesk.y), kihid: { piir: piirG, aed: aedG, puud: puudG, fotod: fotoG },
+  g.userData = { klikitav: majaG.children, majaKohal: new THREE.Vector3(kesk.x, h + 2, -kesk.y), kihid: { aed: aedG, puud: puudG, fotod: fotoG },
     mootkavaKohal: new THREE.Vector3(mkesk.x, 1.4, -mkesk.y), kiilud, fotoNupud, valiKiil };
   return g;
 }
@@ -972,7 +958,7 @@ function laeKrunt() {
   const kaug = 82 * Math.max(1, 0.8 / (innerWidth / innerHeight)); // camera.aspect pole käivitusel veel seatud
   controls.target.set(0, 0, 3); // veidi krundi keskpunktist lõuna pool, et ka mõõtkava jääks pildile
   kruntPohjaPoole(kaug);
-  document.getElementById("pealkiri").textContent = `Krunt · ${KRUNT.pindala} m²`;
+  document.getElementById("pealkiri").textContent = "Krunt";
   vihjeEl.innerHTML = " · lohista = pööra · ratas/näpud = suumi<br>Hooned ja puud on lihtsustatud. Klõpsa majal, et minna sisse.";
   legendEl.hidden = false;
   kompassEl.hidden = false;
@@ -1066,6 +1052,7 @@ function rakenda(p, q) {
 function seaVaade(v, kohe = false) {
   praegu = VAATED.indexOf(v);
   document.querySelectorAll("#ui button.vaade").forEach((b, i) => b.classList.toggle("on", i === praegu));
+  document.querySelectorAll("#ui button.vaade")[praegu]?.scrollIntoView({ inline: "center", block: "nearest", behavior: kohe ? "auto" : "smooth" }); // telefonis keritav rida
   const fb = document.querySelector("#ui button.foto");
   if (fb) fb.hidden = !v.foto; // lisanurgal pole päris fotot
   kiirus = 0;
