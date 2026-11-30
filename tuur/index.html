@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maja 3D-tuur</title>
+<style>
+  :root { --bg:#111; --fg:#f2f2f2; --muted:#aaa; --chip:#2a2a2a; --chip-on:#e8e8e8; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui, sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #ui { position:fixed; left:16px; right:16px; bottom:16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  #ui button, #toad button { background:var(--chip); color:var(--fg); border:0; border-radius:999px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  #ui button.on, #toad button.on { background:var(--chip-on); color:#111; }
+  #toad { position:fixed; top:16px; left:16px; right:16px; display:flex; gap:8px; z-index:2; overflow-x:auto; scrollbar-width:none; } /* kitsal ekraanil keritav */
+  #toad button { flex:none; }
+  #info { position:fixed; top:62px; left:16px; right:16px; font-size:13px; color:#ddd; line-height:1.4;
+          text-shadow:0 0 3px #000, 0 1px 2px #000, 0 0 8px rgba(0,0,0,.8); } /* loetav ka heleda lae taustal */
+  #info b { color:var(--fg); }
+  #status { position:fixed; inset:0; display:grid; place-items:center; font-size:15px; color:var(--muted); pointer-events:none; }
+  #ui button.foto { background:transparent; outline:1px solid #666; }
+  /* „Vaata fotot“: päris foto täisekraanil */
+  #foto { position:fixed; inset:0; z-index:10; background:rgba(0,0,0,.92); }
+  #foto[hidden] { display:none; }
+  #foto figure { margin:0; height:100%; box-sizing:border-box; padding:56px 16px 16px; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #foto img { flex:1 1 0; min-height:0; width:100%; object-fit:contain; }
+  #foto figcaption { font-size:14px; color:var(--fg); }
+  #foto button { position:absolute; width:44px; height:44px; border-radius:50%; border:0; background:rgba(255,255,255,.15); color:#fff; font-size:24px; line-height:44px; cursor:pointer; }
+  #foto .x { top:8px; right:12px; }
+  #foto .eel { left:12px; top:50%; transform:translateY(-50%); }
+  #foto .jar { right:12px; top:50%; transform:translateY(-50%); }
+  #foto .edasi { display:flex; gap:8px; }
+  #foto .edasi:empty { display:none; }
+  #foto .edasi button { position:static; width:auto; height:auto; border-radius:999px; padding:8px 14px; font-size:14px; line-height:normal; background:var(--chip-on); color:#111; }
+  /* Väikeste ruumide sildid 3D-s: sissepääsu juures, klõps avab ruumi fotod */
+  #sildid { position:fixed; inset:0; pointer-events:none; z-index:1; }
+  #sildid button { position:absolute; left:0; top:0; pointer-events:auto; background:rgba(20,20,20,.78); color:var(--fg); border:1px solid rgba(255,255,255,.55);
+                   border-radius:999px; padding:7px 13px; font-size:14px; cursor:pointer; white-space:nowrap; backdrop-filter:blur(4px); }
+  #sildid button:hover { background:var(--chip-on); color:#111; }
+  #sildid button[hidden] { display:none; }
+  /* „Muud ruumid“ menüü */
+  #muud { position:fixed; top:56px; z-index:3; display:flex; flex-direction:column; gap:4px; padding:6px; background:#1d1d1d; border-radius:14px; box-shadow:0 4px 18px rgba(0,0,0,.5); }
+  #muud[hidden] { display:none; }
+  #muud button { background:transparent; color:var(--fg); border:0; border-radius:10px; padding:8px 14px; font-size:14px; text-align:left; cursor:pointer; white-space:nowrap; }
+  #muud small { color:var(--muted); }
+  #muud button:hover { background:var(--chip); }
+  /* Krundi kaardi legend (klõps peidab/näitab kihi) + allikaviide (litsents nõuab) */
+  #legend { position:fixed; left:16px; bottom:16px; z-index:2; display:flex; flex-direction:column; gap:2px; padding:8px 10px;
+            background:rgba(20,20,20,.8); border-radius:12px; font-size:13px; max-width:calc(100% - 32px); box-sizing:border-box; }
+  #legend[hidden] { display:none; }
+  #legend button { display:flex; align-items:center; gap:8px; background:none; border:0; color:var(--fg); font-size:13px; padding:3px 0; cursor:pointer; text-align:left; }
+  #legend button:not(.on) { opacity:.45; }
+  #legend i { width:18px; height:4px; border-radius:2px; flex:none; }
+  #legend i.aed { height:10px; background:rgba(255,255,255,.45); border-top:2px solid #fff; box-sizing:border-box; }
+  #legend small { color:var(--muted); font-size:11px; }
+  #legend i.puu { width:12px; height:12px; border-radius:50%; background:#5d8c3a; margin:0 3px; }
+  #legend #puuArvud { color:var(--fg); opacity:.8; margin:-2px 0 4px 26px; max-width:190px; } /* kitsas, et legend ei kataks mõõtkava */
+  #legend #puuArvud:empty { display:none; }
+  #legend i.foto { width:14px; height:12px; margin:0 2px; background:rgba(108,196,255,.75); clip-path:polygon(50% 100%, 0 0, 100% 0); } /* kiil */
+  /* Krundi ilmakaarte nool (pöörleb kaameraga, klõps = põhi üles) ja 3D-siltide tekst (mõõtkava, puude numbrid) */
+  #kompass { position:fixed; right:16px; top:104px; z-index:2; width:48px; height:48px; padding:0; border:0; border-radius:50%;
+             background:rgba(20,20,20,.8); cursor:pointer; }
+  #kompass[hidden] { display:none; }
+  #kompass svg { width:100%; height:100%; display:block; }
+  #sildid span.silt { position:absolute; left:0; top:0; color:#fff; font-size:12px; font-weight:600; white-space:nowrap;
+                      text-shadow:0 0 3px #000, 0 0 6px #000; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/",
+  "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@0.1.10/dist/spark.module.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="toad"></div>
+<div id="info"><b id="pealkiri">Elutuba</b><span id="vihje"> · lohista = vaata ringi · ratas/näpud = liigu edasi-tagasi<br>
+3D-tuur on loodud AI abil päris fotode põhjal ja on illustreeriv. Täpse olukorra näed kohapeal.</span></div>
+<div id="legend" hidden>
+  <button class="on" data-kiht="piir"><i style="background:#ffd23f"></i>Katastripiir (Maa-amet)</button>
+  <button class="on" data-kiht="aed"><i class="aed"></i>Aed</button>
+  <button class="on" data-kiht="puud"><i class="puu"></i>Puud ja põõsad</button>
+  <small id="puuArvud"></small>
+  <button class="on" data-kiht="fotod"><i class="foto"></i>Fotod (klõps avab)</button>
+  <small>Täpse piiri määrab maamõõtja.</small>
+  <small>Ortofoto ja kataster: Maa- ja Ruumiamet 2026</small>
+</div>
+<button id="kompass" hidden aria-label="Põhi üles" title="Põhi üles"><svg viewBox="0 0 48 48" aria-hidden="true">
+  <text x="24" y="13" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="system-ui, sans-serif">P</text>
+  <path d="M24 15 L29 27 L24 25 L19 27 Z" fill="#e5484d"/><path d="M24 39 L29 27 L24 29 L19 27 Z" fill="#ddd"/>
+</svg></button>
+<div id="status">Laen 3D-mudelit…</div>
+<div id="ui"></div>
+<div id="sildid"></div>
+<div id="muud" hidden></div>
+<div id="foto" hidden>
+  <figure><img alt=""><figcaption></figcaption><div class="edasi"></div></figure>
+  <button class="x" aria-label="Sulge">×</button>
+  <button class="eel" aria-label="Eelmine foto">‹</button>
+  <button class="jar" aria-label="Järgmine foto">›</button>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SplatMesh, SparkRenderer } from "@sparkjsdev/spark";
+
+// Toad. Iga Atlase jooks annab oma teljestiku, seega on igal toal ja mustandil oma kaamerad.
+// Kaamerad: rub = Three.js telg, fotode järjekorras. poosid: null = fotovaadete omad.
+const TOAD = {
+  elutuba: {
+    nimi: "Elutuba",
+    vaikimisi: "v3", // refined avaneb esimesena; ?v=v1 / ?v=v2 avavad mustandid
+    vaated: [ // fotod 8210–8217
+      { nimi: "Uksest",        foto: "IMG_8210.jpg", p: [3.2802, 1.3390, -0.3576], q: [-0.02748, 0.81881, 0.03980, 0.57202] },
+      { nimi: "Klaver",        foto: "IMG_8211.jpg", p: [1.8126, 1.3185, -0.0684], q: [-0.01508, 0.95675, 0.06129, 0.28398] },
+      { nimi: "Rõduaken",      foto: "IMG_8212.jpg", p: [1.2156, 1.2781,  0.1127], q: [-0.05386, 0.84217, 0.07756, 0.53087] },
+      { nimi: "Diivan",        foto: "IMG_8213.jpg", p: [1.0804, 1.3676,  0.7949], q: [-0.03727, 0.30602, 0.00299, 0.95129] },
+      { nimi: "Diivaninurk",   foto: "IMG_8214.jpg", p: [-0.6647, 1.3349, 0.5787], q: [-0.05584, 0.05654, -0.01377, 0.99674] },
+      { nimi: "Kapisein",      foto: "IMG_8215.jpg", p: [-1.2763, 1.3029, -0.7052], q: [-0.09545, -0.43390, -0.05121, 0.89443] },
+      { nimi: "Trepi poole",   foto: "IMG_8216.jpg", p: [-1.6946, 1.3679, -1.0523], q: [0.01890, 0.82076, 0.02993, -0.57017] },
+      { nimi: "Tuba laialt",   foto: "IMG_8217.jpg", p: [-1.4729, 1.3604, -0.5868], q: [0.01210, 0.95465, 0.03157, -0.29579] },
+    ],
+    // Lisanurgad ilma fotota: fotokoha asukoht, pööratud kindlasse suunda (kraadid ümber y-telje).
+    // Valitud 28.11 tasuta katsest (teravad v1-s). Fotovaate nooled jätavad need vahele.
+    lisad: [
+      { nimi: "Uks ja trepp",   koht: 2, yaw: -90 },
+      { nimi: "Toa pikkus",     koht: 4, yaw: -90 },
+      { nimi: "Diivan ja aken", koht: 5, yaw: 0 },
+    ],
+    // v1 = 8 fotot · v2 = 8 fotot + 23 walkthrough-video kaadrit (operatsioon 8fb0ec682d9f42d8a8eb206ae89c0bd0)
+    mustandid: {
+      v1: { silt: "v1 · 8 fotot", url: "../atlas/elutuba-mustand-v1.spz", poosid: null, video: [] },
+      v2: { silt: "v2 · fotod + video", url: "../atlas/elutuba-mustand-v2.spz",
+        poosid: [
+          { p: [3.3695, 1.3401, -0.2049], q: [-0.03013, 0.82391, 0.03822, 0.56462] },
+          { p: [2.0876, 1.305, 0.1154],   q: [-0.01212, 0.96258, 0.05581, 0.26493] },
+          { p: [1.5067, 1.2726, 0.28],    q: [-0.05472, 0.84877, 0.07556, 0.52047] },
+          { p: [1.3283, 1.3695, 0.8797],  q: [-0.04391, 0.30208, 0.01135, 0.9522] },
+          { p: [-0.3415, 1.3079, 0.6036], q: [-0.06067, 0.05542, -0.00403, 0.99661] },
+          { p: [-0.8972, 1.2584, -0.623], q: [-0.09907, -0.4342, -0.04182, 0.89437] },
+          { p: [-1.2923, 1.3152, -0.9042], q: [0.02364, 0.8099, 0.02105, -0.58572] },
+          { p: [-0.993, 1.3014, -0.2973], q: [0.01348, 0.93826, 0.02246, -0.34495] },
+        ],
+        // videokaadrite asukohad [x, z]: laiendavad liikumisala
+        video: [[3.427,-0.289],[2.781,0.077],[2.434,0.244],[1.984,0.344],[1.509,0.413],[0.899,0.584],[0.394,0.584],[0.049,0.511],[-0.602,0.148],[-0.747,-0.084],[-0.99,-0.65],[-1.015,-0.718],[-1.2,-1.206],[-1.054,-1.376],[-0.81,-1.557],[-0.653,-1.601],[-0.389,-1.569],[-0.044,-1.491],[0.132,-1.359],[0.446,-0.973],[0.696,-0.408],[0.679,-0.292],[0.327,0.316]] },
+      // v3 = Atlas Studio refined (29.11): 20 fotot (8210–8217 + 8357–8368), sessioon wsess_b16426ab8075403fa7a2a6cb71f3c584.
+      // Studio teljestik on vanaga võrreldes pööratud +149° ümber y-telje (mõõtkava ~1), sellest yawNihe lisanurkadele.
+      // Ukse poolse otsa vanad fotod 8210–8212 paigutas Studio ~2,9 m valesse kohta (8210 ja 8357 on tehtud samast kohast),
+      // nende ümber on kummitusala. Seepärast kasutab v3 nende vaadete jaoks samade kohtade uusi fotosid (fotod: …).
+      v3: { silt: "v3 · 20 fotot", liik: "täpne versioon", url: "../atlas/elutuba-refined-v1.spz", yawNihe: 149,
+        fotod: { 0: "IMG_8357.jpg", 1: "IMG_8367.jpg", 2: "IMG_8358.jpg" },
+        lisaKohad: { "Uks ja trepp": [4.6156, 1.2794, 0.9765] }, // vana Rõduakna koht: sealt on uks ja trepp puhtalt näha
+        sildid: [
+          { ruum: "rodu", p: [8.70, 1.1, 2.85], kaugus: 6 }, // rõduuks („Uksest“ + „Rõduaken“), suur tuba: kaugemalt nähtav
+          { ruum: "vahekorrus", p: [5.54, 1.35, -1.25], kaugus: 6, vaade: "Pink ja aken" }, // ukseava (piit 5.78, −0.28 „Tuba laialt“ + „Trepi poole“ vaatest) + 1 m vaatesihis välja: „Uksest“ kaamera seisab ukseavas, silt jääb selja taha (30.11; „Uks ja trepp“ näeb kummitusala koopiat)
+        ],
+        poosid: [
+          { p: [5.5666, 1.3879, -0.7126], q: [0.01320, 0.90890, 0.05579, -0.41306] }, // Uksest = 8357, 0,6 m tuppa (ukseavas on lähedal udu)
+          { p: [6.6748, 1.4028, 1.1702], q: [0.02397, -0.21576, 0.00429, 0.97614] },  // Klaver = 8367
+          { p: [6.5365, 1.3431, -0.1381], q: [-0.00421, 0.98190, 0.07380, -0.17438] }, // Rõduaken = 8358
+          { p: [5.6329, 1.3628, 0.9056], q: [-0.00416, 0.99837, 0.03699, -0.04329] }, // Diivan: nihutatud 0,5 m ette ja 0,5 m vasakule (fotokohas [5.0913, 1.3628, 0.4506] on udulaik)
+          { p: [6.4990, 1.3212, 1.5433], q: [-0.02477, 0.97589, 0.04983, 0.21107] },
+          { p: [6.3726, 1.2994, 2.9785], q: [-0.07299, 0.74661, 0.07797, 0.65663] },
+          { p: [6.5473, 1.3561, 3.4975], q: [-0.03259, 0.33187, 0.00768, 0.94273] },
+          { p: [6.5892, 1.3436, 2.9819], q: [-0.03327, 0.03258, -0.00031, 0.99892] },
+        ],
+        // uute fotode 8357–8368 asukohad [x, z]: laiendavad liikumisala
+        video: [[5.114,-1.107],[6.536,-0.138],[7.609,0.495],[8.108,1.677],[7.997,3.226],[6.594,4.741],[6.151,3.768],[4.783,3.802],[5.444,2.215],[7.083,1.002],[6.675,1.170],[6.546,1.466]] },
+    },
+  },
+  kook: {
+    nimi: "Köök",
+    vaikimisi: "v2", // 21 fotoga mustand avaneb esimesena; ?tuba=kook&v=v1 avab vana
+    // fotod 8272–8279 · poseerimine 1b21a66034314470a1a84bc33a10e6b5, mustand 65027575c8e84641bd9ca2a71101b4d1 (28.11)
+    vaated: [
+      { nimi: "Uksest",          foto: "IMG_8272.jpg", p: [2.1732, 1.3411, 0.6134],  q: [0.00425, 0.69956, -0.00465, 0.71455] },
+      { nimi: "Aken ja laud",    foto: "IMG_8273.jpg", p: [1.1490, 1.3480, 0.2226],  q: [0.03037, 0.79120, -0.02353, 0.61034] },
+      { nimi: "Köögimööbel",     foto: "IMG_8274.jpg", p: [0.4002, 1.4355, 0.9150],  q: [0.03984, 0.11029, -0.00456, 0.99309] },
+      { nimi: "Telliskivipliit", foto: "IMG_8275.jpg", p: [-0.2424, 1.3118, 0.2356], q: [0.06075, -0.14841, -0.00269, 0.98705] },
+      { nimi: "Pliit ja uks",    foto: "IMG_8276.jpg", p: [-0.6658, 1.3787, 0.0789], q: [0.02193, -0.50507, 0.00464, 0.86279] },
+      { nimi: "Esiku poole",     foto: "IMG_8277.jpg", p: [-0.4582, 1.4146, -0.0065], q: [0.00855, 0.81319, -0.00001, -0.58193] },
+      { nimi: "Köök pikuti",     foto: "IMG_8278.jpg", p: [-0.0037, 1.4566, -2.0222], q: [0.00196, 0.99825, -0.05517, 0.02102] },
+      { nimi: "Söögilaud",       foto: "IMG_8279.jpg", p: [0.0893, 1.3871, -0.7107], q: [0.00760, 0.98465, -0.02070, 0.17316] },
+    ],
+    lisad: [],
+    mustandid: {
+      v1: { silt: "v1 · 8 fotot", url: "../atlas/kook-mustand-v1.spz", poosid: null, video: [] },
+      // v2 = 21 fotot (8272–8279 + 8393–8405), tasuline API (29.11): poseerimine e228fdbbbcd24755b1f0d8b0a6fc1964,
+      // mustand 468dc8784b754853988761605c415646. Vanad ja uued fotod paigutusid õigesti (samad kohad 0,05–0,30 m).
+      v2: { silt: "v2 · 21 fotot", url: "../atlas/kook-mustand-v2.spz",
+        sildid: [{ ruum: "vahekorrus", p: [1.17, 1.4, 0.08], vaade: "Trepp ülevalt" }], // koridori uks („Esiku poole“ piidad, 30.11)
+        poosid: [
+          { p: [2.2397, 1.3131, -0.4648], q: [0.00406, 0.88216, -0.00743, 0.47088] },
+          { p: [1.1858, 1.3276, -0.1902], q: [0.02269, 0.93883, -0.03189, 0.34214] },
+          { p: [0.9756, 1.4070, 0.7860], q: [0.03626, 0.40687, -0.01776, 0.91259] },
+          { p: [0.0705, 1.2865, 0.6076], q: [0.05974, 0.15790, -0.02240, 0.98539] },
+          { p: [-0.3754, 1.3544, 0.7182], q: [0.02209, -0.22287, -0.00504, 0.97458] },
+          { p: [-0.2473, 1.3965, 0.5514], q: [-0.00900, -0.59575, 0.00036, 0.80312] },
+          { p: [-1.0174, 1.4387, -1.3421], q: [-0.01530, 0.95799, -0.05220, -0.28160] },
+          { p: [-0.1977, 1.3687, -0.3366], q: [0.00245, 0.99080, -0.02175, -0.13352] },
+        ],
+        // uute fotode 8393–8405 asukohad [x, z]: laiendavad liikumisala
+        video: [[2.390,-0.365],[1.800,-0.154],[1.149,0.067],[1.078,1.038],[0.123,0.597],[0.114,0.490],[-0.333,1.083],[-0.851,-0.132],[-1.200,-1.578],[-0.265,-0.880],[0.395,-1.082],[0.440,-0.563],[0.363,0.362]] },
+    },
+  },
+  vahekorrus: {
+    nimi: "Vahekorrus",
+    // fotod 8208–8280 (15) · poseerimine 7ec84aea048e4ec68ebcfa1581096a82, splat 0971e317537c494abe73fc70519faf19 (28.11, refined 2M)
+    // kaks tasandit: fotod 1–6 ja 15 all (y ~0,9–1,6), 7–14 ülal (y ~2,4–2,5)
+    vaated: [
+      { nimi: "Pink trepilt",   foto: "IMG_8208.jpg", p: [-0.5871, 0.8648, 1.0235], q: [0.04358, 0.84526, 0.07712, -0.52696] },
+      { nimi: "Elutoa uks",     foto: "IMG_8209.jpg", p: [0.8448, 1.536, 1.3577],   q: [-0.00699, -0.52206, -0.00145, 0.85288] },
+      { nimi: "Pink ja aken",   foto: "IMG_8228.jpg", p: [2.4814, 1.421, 0.2384],   q: [-0.01409, 0.91324, 0.01284, 0.40699] },
+      { nimi: "Kabineti uks",   foto: "IMG_8229.jpg", p: [2.2295, 1.3963, 0.3135],  q: [0.02217, 0.93395, 0.08151, -0.34729] },
+      { nimi: "Trepp üles",     foto: "IMG_8238.jpg", p: [2.7026, 1.47, 1.0724],    q: [-0.05424, 0.54305, 0.03272, 0.83731] },
+      { nimi: "Trepp ja koridor", foto: "IMG_8239.jpg", p: [1.2512, 1.5651, 0.7788], q: [0.0437, 0.45185, -0.01941, 0.89081] },
+      { nimi: "Koridor",        foto: "IMG_8240.jpg", p: [-0.2378, 2.393, -0.3737], q: [-0.02532, 0.39027, 0.01168, 0.92028] },
+      { nimi: "Pink ülevalt",   foto: "IMG_8242.jpg", p: [-0.8331, 2.5412, -1.1776], q: [0.00485, 0.99297, 0.09422, -0.07152] },
+      { nimi: "Trepp ülevalt",  foto: "IMG_8243.jpg", p: [-0.7645, 2.5408, -1.1741], q: [0.02896, 0.91524, 0.05839, -0.3976] },
+      { nimi: "Koridori ots",   foto: "IMG_8244.jpg", p: [-0.7968, 2.5378, -0.6591], q: [-0.14446, -0.35544, -0.0522, 0.92199] },
+      { nimi: "Tagatoa uks",    foto: "IMG_8245.jpg", p: [-0.2536, 2.4572, -1.1621], q: [-0.09514, -0.36094, -0.03475, 0.92707] },
+      { nimi: "Made ülevalt",   foto: "IMG_8264.jpg", p: [0.3205, 2.4846, -2.0585], q: [-0.0234, 0.98831, 0.04625, 0.14336] },
+      { nimi: "Pink ja uks",    foto: "IMG_8265.jpg", p: [0.1611, 2.4552, -1.2951], q: [0.01192, 0.97847, 0.09253, -0.18409] },
+      { nimi: "Köögi uks",      foto: "IMG_8268.jpg", p: [-1.0316, 2.4885, -1.1434], q: [-0.04465, 0.46684, 0.01412, 0.8831] },
+      { nimi: "Trepp alla",     foto: "IMG_8280.jpg", p: [0.6746, 1.4118, 1.9221],  q: [-0.14406, 0.37535, 0.04587, 0.91447] },
+    ],
+    lisad: [],
+    mustandid: {
+      v1: { silt: "v1 · 15 fotot", liik: "täpne versioon", url: "../atlas/vahekorrus-v1.spz", poosid: null, video: [],
+        sildid: [ // ülemise koridori valged uksed („Koridor“ vaates köögi poole vaadates vasak ja parem)
+          { ruum: "wc",        p: [-1.86, 2.25, -1.08] },
+          { ruum: "vannituba", p: [-1.03, 2.2, -1.95] },
+          // suurte tubade uksed (30.11, piitade keskpunkt uksevaatest): klõps avab toa ukse juurest
+          { ruum: "elutuba",    p: [2.6, 1.5, 0.1],      vaade: "Uksest" },
+          { ruum: "arvutituba", p: [2.97, 1.4, 1.18],    vaade: "Uksest" },
+          { ruum: "trepikoda",  p: [-1.0, 0.7, 0.45],    vaade: "Trepilt alla" }, // trepp alla esikusse
+          { ruum: "kook",       p: [-2.37, 2.45, -2.29], vaade: "Uksest" },
+          { ruum: "vahetuba",   p: [0.41, 2.45, -1.88],  vaade: "Uksest" },
+        ] },
+    },
+  },
+  trepikoda: {
+    nimi: "Trepikoda",
+    vaikimisi: "v3", // refined avaneb esimesena; ?tuba=trepikoda&v=v2 / &v=v1 avavad mustandid
+    // fotod 8178–8287 (19, välisvaade 8177 välja jäetud) · poseerimine 8d9f7c35418340d5ae68a42ed257fe3f,
+    // mustand c9dede6752e243f8b551f1f44cac8f28 (29.11, refine: false). IMG_8208 on sama foto mis vahekorruse „Pink trepilt“.
+    vaated: [
+      { nimi: "Välisuks",        foto: "IMG_8178.jpg", p: [5.0103, 1.2652, 2.4468],  q: [-0.05597, 0.50033, 0.02532, 0.86366] },
+      { nimi: "Tuulekoda",       foto: "IMG_8179.jpg", p: [4.5219, 1.4049, 2.1475],  q: [-0.02032, 0.47194, 0.02511, 0.88104] },
+      { nimi: "Esiku uks",       foto: "IMG_8180.jpg", p: [3.8988, 1.3783, 1.5862],  q: [-0.08102, 0.46438, 0.04122, 0.88096] },
+      { nimi: "Esik ja trepp",   foto: "IMG_8181.jpg", p: [2.6708, 1.4108, 0.7556],  q: [-0.01691, 0.62703, 0.01811, 0.7786] },
+      { nimi: "Trepp üles",      foto: "IMG_8182.jpg", p: [1.4858, 1.3585, -0.579],  q: [-0.06232, 0.47667, 0.03629, 0.87612] },
+      { nimi: "Trepi alune",     foto: "IMG_8183.jpg", p: [0.4644, 1.4048, -0.5747], q: [-0.02051, 0.79777, 0.02696, 0.60201] },
+      { nimi: "Riiul ja uks",    foto: "IMG_8184.jpg", p: [-0.659, 1.3249, -0.17],   q: [-0.18674, 0.47987, 0.10409, 0.8509] },
+      { nimi: "Tagaruumi uks",   foto: "IMG_8185.jpg", p: [-1.0949, 1.3253, 0.5346], q: [0.03564, 0.9034, 0.09629, -0.41633] },
+      { nimi: "Tagaruum",        foto: "IMG_8190.jpg", p: [-0.9465, 1.3607, 0.3792], q: [-0.0158, 0.96457, 0.04279, 0.25984] },
+      { nimi: "Tööriistanurk",   foto: "IMG_8195.jpg", p: [-1.3584, 1.3452, 1.3656], q: [-0.18695, 0.41537, 0.04974, 0.88885] },
+      { nimi: "Trepi jalam",     foto: "IMG_8207.jpg", p: [0.8999, 1.5539, -0.9786], q: [0.15185, 0.48541, -0.06399, 0.85862] },
+      { nimi: "Vahekorrus",      foto: "IMG_8208.jpg", p: [-0.5975, 2.2656, -2.1194], q: [-0.07608, 0.60667, 0.05064, 0.78968] },
+      { nimi: "Trepilt alla",    foto: "IMG_8281.jpg", p: [0.1298, 1.9757, -1.4319], q: [0.07181, 0.88663, 0.18154, -0.41926] },
+      { nimi: "Esik trepilt",    foto: "IMG_8282.jpg", p: [0.2799, 1.7454, -1.3471], q: [-0.04324, 0.94878, 0.18467, 0.25269] },
+      { nimi: "Radiaator ja uks", foto: "IMG_8283.jpg", p: [0.2901, 1.6116, -0.9865], q: [-0.06491, 0.86167, 0.12013, 0.48876] },
+      { nimi: "Peegel ja nagi",  foto: "IMG_8284.jpg", p: [0.9447, 1.5027, -0.9618], q: [0.00909, 0.99698, 0.07366, -0.02295] },
+      { nimi: "Välisukse poole", foto: "IMG_8285.jpg", p: [1.2266, 1.3954, -0.1259], q: [0.02754, 0.89034, 0.02074, -0.45399] },
+      { nimi: "Esik pikuti",     foto: "IMG_8286.jpg", p: [0.6395, 1.3956, -0.3977], q: [0.02143, 0.87329, 0.03531, -0.48545] },
+      { nimi: "Väljapääs",       foto: "IMG_8287.jpg", p: [2.2664, 1.3803, 0.7033],  q: [0.01681, 0.88519, 0.02787, -0.46409] },
+    ],
+    lisad: [],
+    mustandid: {
+      v1: { silt: "v1 · 19 fotot", url: "../atlas/trepikoda-mustand-v1.spz", poosid: null, video: [] },
+      // v2 = 32 fotot (19 vana + 8326–8414 ilma 8328, 8329, 8332, 8410, 8412-ta, mis kordasid vanu vaateid), tasuline API (29.11):
+      // poseerimine e52b6c4e1d57447584c26fff0f534ec3, mustand c8bc21f49fd34038ae99fe0838a6f8d3. Vanad ja uued fotod paigutusid õigesti.
+      v2: { silt: "v2 · 32 fotot", url: "../atlas/trepikoda-mustand-v2.spz",
+        poosid: [
+          { p: [5.8151, 1.2301, 0.5737], q: [-0.04836, 0.65675, 0.03631, 0.75168] }, // Välisuks = 8178
+          { p: [5.2610, 1.3603, 0.5328], q: [-0.01452, 0.62245, 0.02770, 0.78203] }, // Tuulekoda = 8179
+          { p: [4.4889, 1.3449, 0.2496], q: [-0.07031, 0.61257, 0.05432, 0.78541] }, // Esiku uks = 8180
+          { p: [3.0787, 1.3899, -0.1139], q: [-0.01407, 0.75380, 0.02319, 0.65654] }, // Esik ja trepp = 8181
+          { p: [1.4993, 1.3299, -0.9426], q: [-0.05508, 0.62840, 0.04728, 0.77449] }, // Trepp üles = 8182
+          { p: [0.5631, 1.3687, -0.5842], q: [-0.01425, 0.89100, 0.03095, 0.45272] }, // Trepi alune = 8183
+          { p: [-0.3303, 1.2915, 0.1824], q: [-0.16381, 0.62386, 0.13403, 0.75233] }, // Riiul ja uks = 8184
+          { p: [-0.5289, 1.2894, 0.9889], q: [0.05211, 0.81351, 0.09213, -0.57184] }, // Tagaruumi uks = 8185
+          { p: [-0.4283, 1.3283, 0.7669], q: [-0.00678, 0.99510, 0.04816, 0.08610] }, // Tagaruum = 8190
+          { p: [-0.4283, 1.3283, 0.7669], q: [-0.04995, 0.91598, 0.12059, 0.37941] }, // Tööriistanurk: 8195 enda koht on v2-s udune, vaade tagaruumi kohalt (yaw −135°, pitch −15°)
+          { p: [0.8139, 1.5126, -1.1105], q: [0.13413, 0.63277, -0.08798, 0.75754] }, // Trepi jalam = 8207
+          { p: [-0.9676, 2.2521, -1.6498], q: [-0.07371, 0.73569, 0.06982, 0.66966] }, // Vahekorrus = 8208
+          { p: [-0.0994, 1.9456, -1.2576], q: [0.10110, 0.79621, 0.16762, -0.57249] }, // Trepilt alla = 8281
+          { p: [0.1176, 1.7114, -1.2598], q: [-0.00857, 0.97822, 0.19095, 0.08099] }, // Esik trepilt = 8282
+          { p: [0.2606, 1.5798, -0.9092], q: [-0.04067, 0.93420, 0.13172, 0.32905] }, // Radiaator ja uks = 8283
+          { p: [0.8489, 1.4734, -1.1229], q: [0.01951, 0.97710, 0.07177, -0.19935] }, // Peegel ja nagi = 8284
+          { p: [1.3929, 1.3666, -0.4506], q: [0.03160, 0.79638, 0.01613, -0.60375] }, // Välisukse poole = 8285
+          { p: [0.7491, 1.3770, -0.4757], q: [0.02663, 0.77143, 0.03217, -0.63494] }, // Esik pikuti = 8286
+          { p: [2.6338, 1.3491, -0.0118], q: [0.02225, 0.78567, 0.02663, -0.61768] }, // Väljapääs = 8287
+        ],
+        // uute fotode 8326–8414 (13) asukohad [x, z]: laiendavad liikumisala (8413, 8414 = tagaruum konditsioneeriga)
+        video: [[3.619,-0.438],[3.501,0.499],[2.149,0.112],[2.197,-0.541],[-0.034,1.109],[0.376,-1.255],[-0.411,-1.794],[-0.609,-1.099],[-0.495,-1.619],[-0.932,-1.476],[-0.782,0.673],[-1.394,-0.161],[-1.934,-0.638]] },
+      // v3 = v2 samad 32 fotot ja poosid, refined (29.11): splat 2e2173d7ee6748d1b2f00d99c6cda2fb (refine: true, uut poseerimist polnud).
+      v3: { silt: "v3 · 32 fotot", liik: "täpne versioon", url: "../atlas/trepikoda-refined-v1.spz",
+        // väikeste ruumide sissepääsud (29.11, kiirte lõikumine 2–3 vaatest või kaugus ukseraamini)
+        sildid: [
+          { ruum: "pesuruum",  p: [0.804, 1.133, 1.386] },  // „Tagaruumi uks“ vaatest 1,4 m ukse taha
+          { ruum: "garaaz",    p: [-0.583, 1.291, 1.653] }, // „Tagaruum“, „Esik trepilt“, „Radiaator ja uks“
+          { ruum: "katlaruum", p: [-2.71, 0.6, 0.68] },     // „Trepi alune“, „Radiaator ja uks“, „Riiul ja uks“ vasak uks
+          { ruum: "kelder",    p: [-3.6, 0.15, 0.03] },     // „Riiul ja uks“ keskmine uks, ukseraam 3,6 m (kelder on madalamal)
+          { ruum: "vahekorrus", p: [-1.6, 2.0, -1.55], vaade: "Pink trepilt" }, // trepi ülemine ots („Trepp üles“ vaatest, 30.11)
+        ],
+        poosid: [
+          { p: [5.8151, 1.2301, 0.5737], q: [-0.04836, 0.65675, 0.03631, 0.75168] }, // Välisuks = 8178
+          { p: [5.2610, 1.3603, 0.5328], q: [-0.01452, 0.62245, 0.02770, 0.78203] }, // Tuulekoda = 8179
+          { p: [4.4889, 1.3449, 0.2496], q: [-0.07031, 0.61257, 0.05432, 0.78541] }, // Esiku uks = 8180
+          { p: [3.0787, 1.3899, -0.1139], q: [-0.01407, 0.75380, 0.02319, 0.65654] }, // Esik ja trepp = 8181
+          { p: [1.4993, 1.3299, -0.9426], q: [-0.05508, 0.62840, 0.04728, 0.77449] }, // Trepp üles = 8182
+          { p: [0.5631, 1.3687, -0.5842], q: [-0.01425, 0.89100, 0.03095, 0.45272] }, // Trepi alune = 8183
+          { p: [-0.3303, 1.2915, 0.1824], q: [-0.16381, 0.62386, 0.13403, 0.75233] }, // Riiul ja uks = 8184
+          { p: [-0.5289, 1.2894, 0.9889], q: [0.05211, 0.81351, 0.09213, -0.57184] }, // Tagaruumi uks = 8185
+          { p: [-0.4283, 1.3283, 0.7669], q: [-0.00678, 0.99510, 0.04816, 0.08610] }, // Tagaruum = 8190
+          { p: [-0.4283, 1.3283, 0.7669], q: [-0.04995, 0.91598, 0.12059, 0.37941] }, // Tööriistanurk: 8195 enda koht on ka refined'is udune, vaade tagaruumi kohalt (nagu v2)
+          { p: [0.8139, 1.5126, -1.1105], q: [0.13413, 0.63277, -0.08798, 0.75754] }, // Trepi jalam = 8207
+          { p: [-0.9676, 2.2521, -1.6498], q: [-0.07371, 0.73569, 0.06982, 0.66966] }, // Vahekorrus = 8208
+          { p: [-0.0994, 1.9456, -1.2576], q: [0.10110, 0.79621, 0.16762, -0.57249] }, // Trepilt alla = 8281
+          { p: [0.1176, 1.7114, -1.2598], q: [-0.00857, 0.97822, 0.19095, 0.08099] }, // Esik trepilt = 8282
+          { p: [0.2606, 1.5798, -0.9092], q: [-0.04067, 0.93420, 0.13172, 0.32905] }, // Radiaator ja uks = 8283
+          { p: [0.8489, 1.4734, -1.1229], q: [0.01951, 0.97710, 0.07177, -0.19935] }, // Peegel ja nagi = 8284
+          { p: [1.3929, 1.3666, -0.4506], q: [0.03160, 0.79638, 0.01613, -0.60375] }, // Välisukse poole = 8285
+          { p: [0.7491, 1.3770, -0.4757], q: [0.02663, 0.77143, 0.03217, -0.63494] }, // Esik pikuti = 8286
+          { p: [2.6338, 1.3491, -0.0118], q: [0.02225, 0.78567, 0.02663, -0.61768] }, // Väljapääs = 8287
+        ],
+        video: [[3.619,-0.438],[3.501,0.499],[2.149,0.112],[2.197,-0.541],[-0.034,1.109],[0.376,-1.255],[-0.411,-1.794],[-0.609,-1.099],[-0.495,-1.619],[-0.932,-1.476],[-0.782,0.673],[-1.394,-0.161],[-1.934,-0.638]] },
+    },
+  },
+  vahetuba: {
+    nimi: "Vahetuba",
+    vaikimisi: "v2", // 18 fotoga mustand avaneb esimesena; ?tuba=vahetuba&v=v1 avab vana
+    // fotod 8246–8263 (7) · poseerimine 30e21c69def64c6f8296ebad31f87e72,
+    // mustand 428f64e96da04f85ba8f09e501f75452 (29.11, refine: false)
+    vaated: [
+      { nimi: "Uksest",        foto: "IMG_8246.jpg", p: [-0.2878, 1.4114, -1.3741], q: [0.01164, 0.97513, 0.07999, -0.20636] },
+      { nimi: "Aken ja laud",  foto: "IMG_8247.jpg", p: [0.7129, 1.4398, 0.2298],   q: [-0.01227, 0.99494, 0.07683, -0.06359] },
+      { nimi: "Ukse poole",    foto: "IMG_8249.jpg", p: [1.3255, 1.3981, 2.1298],   q: [-0.10828, 0.32715, 0.02563, 0.9384] },
+      { nimi: "Riiulisein",    foto: "IMG_8250.jpg", p: [0.8295, 1.4071, 0.5163],   q: [-0.01616, 0.62045, 0.01413, 0.78395] },
+      { nimi: "Kõrvaltoa uks", foto: "IMG_8251.jpg", p: [0.6199, 1.3435, -0.4158],  q: [-0.08503, 0.36775, 0.036, 0.92533] },
+      { nimi: "Läbi ukse",     foto: "IMG_8252.jpg", p: [-0.0406, 1.3664, -0.176],  q: [-0.08435, -0.46385, -0.05421, 0.88022] },
+      { nimi: "Riiul ja uks",  foto: "IMG_8263.jpg", p: [0.8925, 1.3846, -0.7463],  q: [-0.02979, 0.84398, 0.04581, 0.53359] },
+    ],
+    lisad: [],
+    mustandid: {
+      v1: { silt: "v1 · 7 fotot", url: "../atlas/vahetuba-mustand-v1.spz", poosid: null, video: [] },
+      // v2 = 18 fotot (8246–8263 + 8369–8379), tasuline API (29.11): poseerimine 8d2ae8ce69ed4f4d9822fd0f2208b31b,
+      // mustand e1e2f71c3ad64032b18d0a9a41640b8b. Vanad ja uued fotod paigutusid õigesti (samad kohad 0,12–0,46 m).
+      v2: { silt: "v2 · 18 fotot", url: "../atlas/vahetuba-mustand-v2.spz",
+        sildid: [ // 30.11: koridori uks „Uksest“ selja taga, magamistoa uks „Läbi ukse“ vaates
+          { ruum: "vahekorrus",  p: [0.5, 1.4, -2.05], kaugus: 6, vaade: "Made ülevalt" }, // tuba ~5 m pikk
+          { ruum: "magamistuba", p: [0.99, 1.4, -0.45], vaade: "Uksest" },
+        ],
+        poosid: [
+          { p: [0.5187, 1.3773, -1.6103], q: [-0.00861, 0.99385, 0.07732, 0.07879] },
+          { p: [0.4865, 1.4080, 0.2727], q: [-0.03190, 0.97298, 0.06639, 0.21884] },
+          { p: [-0.0423, 1.3834, 2.2274], q: [-0.11340, 0.04619, -0.00885, 0.99244] },
+          { p: [0.4339, 1.3787, 0.6093], q: [-0.02267, 0.37120, 0.00537, 0.92826] },
+          { p: [0.7558, 1.3103, -0.2802], q: [-0.09624, 0.09448, 0.00706, 0.99084] },
+          { p: [0.0349, 1.3232, -0.4446], q: [-0.06752, -0.69204, -0.07363, 0.71491] },
+          { p: [1.1708, 1.3467, -0.4225], q: [-0.04299, 0.66034, 0.03182, 0.74906] },
+        ],
+        // uute fotode 8369–8379 asukohad [x, z]: laiendavad liikumisala
+        video: [[0.434,-3.115],[0.606,-1.651],[-0.640,-1.432],[-0.121,-1.115],[0.767,-0.613],[0.686,1.223],[0.400,2.083],[-0.077,2.478],[-0.707,2.499],[-0.420,-0.462],[-0.226,0.824]] },
+    },
+  },
+  magamistuba: {
+    nimi: "Magamistuba",
+    vaikimisi: "v2", // 13 fotoga mustand avaneb esimesena; ?tuba=magamistuba&v=v1 avab vana
+    // fotod 8253–8262 (8) · poseerimine 6b1611088fc34081b8fa696ccd48022e,
+    // mustand 07f346e777e343c38e0cce9ab7117ec9 (29.11, refine: false)
+    vaated: [
+      { nimi: "Uksest",        foto: "IMG_8253.jpg", p: [2.3161, 1.2952, -0.7116], q: [-0.01205, 0.84972, 0.01485, 0.52689] },
+      { nimi: "Voodi ja aken", foto: "IMG_8254.jpg", p: [1.9354, 1.3203, -0.3764], q: [-0.04492, 0.79654, 0.02717, 0.6023] },
+      { nimi: "Akna poole",    foto: "IMG_8255.jpg", p: [0.9652, 1.3606, 0.2869],  q: [-0.01168, 0.87197, 0.0097, 0.48932] },
+      { nimi: "Aken",          foto: "IMG_8256.jpg", p: [0.0685, 1.3084, 0.5358],  q: [-0.03054, 0.85607, 0.05018, 0.51351] },
+      { nimi: "Voodipeats",    foto: "IMG_8258.jpg", p: [0.3613, 1.2992, 0.3556],  q: [-0.179, 0.41535, 0.07904, 0.88837] },
+      { nimi: "Kapisein",      foto: "IMG_8260.jpg", p: [-0.1779, 1.3055, 1.4087], q: [-0.06293, -0.0234, -0.00295, 0.99774] },
+      { nimi: "Kapp ja uks",   foto: "IMG_8261.jpg", p: [0.8704, 1.3001, 0.2611],  q: [-0.04663, -0.3512, -0.0107, 0.93508] },
+      { nimi: "Voodi tagant",  foto: "IMG_8262.jpg", p: [-0.5047, 1.3377, -1.6302], q: [-0.00142, 0.99934, 0.02487, 0.02633] },
+    ],
+    lisad: [],
+    mustandid: {
+      v1: { silt: "v1 · 8 fotot", url: "../atlas/magamistuba-mustand-v1.spz", poosid: null, video: [] },
+      // v2 = 13 fotot (8258, 8260, 8261 + 8380–8385, 8389–8392), tasuline API (29.11): poseerimine 7ed58eeb7af84de3b39cecbf28585d87,
+      // mustand d859237d09ab424e96a8d3f296c1aa40. Vanad ja uued fotod paigutusid õigesti (samad kohad 0,35–0,71 m).
+      // Vanadel 8253–8256 ja 8262 on aknal kuivatusrest, mida uutel pole: v2 neid ei kasuta ja nende vaated saavad uue foto (fotod: …).
+      v2: { silt: "v2 · 13 fotot", url: "../atlas/magamistuba-mustand-v2.spz",
+        sildid: [{ ruum: "vahetuba", p: [-1.18, 1.35, -1.6], vaade: "Riiul ja uks" }], // uks vahetuppa („Kapp ja uks“ piidad, 30.11)
+        fotod: { 0: "IMG_8380.jpg", 1: "IMG_8381.jpg", 2: "IMG_8390.jpg", 3: "IMG_8391.jpg", 7: "IMG_8389.jpg" },
+        poosid: [
+          { p: [-2.0882, 1.1891, -1.8857], q: [0.05618, 0.78573, 0.06937, -0.61209] }, // Uksest = 8380
+          { p: [-1.0381, 1.2274, -1.6766], q: [0.03359, 0.91366, 0.06593, -0.39968] }, // Voodi ja aken = 8381
+          { p: [-1.0076, 1.2282, 1.2880], q: [-0.10103, -0.51944, -0.07325, 0.84534] }, // Akna poole = 8390
+          { p: [-0.8367, 1.2489, 0.2430], q: [0.06258, 0.77295, 0.09201, -0.62463] }, // Aken = 8391
+          { p: [0.7266, 1.3143, -0.4739], q: [-0.02799, 0.97540, 0.18923, 0.10957] }, // Voodipeats = 8258
+          { p: [1.9346, 1.3063, -0.4571], q: [-0.03925, 0.83892, 0.04748, 0.54076] }, // Kapisein = 8260
+          { p: [0.4086, 1.3002, -0.8547], q: [-0.03928, 0.61512, 0.03049, 0.78686] }, // Kapp ja uks = 8261
+          { p: [0.2350, 1.0775, 1.6251], q: [-0.04660, -0.12699, -0.01141, 0.99074] }, // Voodi tagant = 8389
+        ],
+        // ülejäänud uute fotode 8382–8385, 8392 asukohad [x, z]: laiendavad liikumisala
+        video: [[1.039,-1.108],[2.250,-0.618],[2.200,0.595],[1.710,2.037],[0.175,-1.116]] },
+    },
+  },
+  arvutituba: {
+    nimi: "Arvutituba",
+    vaikimisi: "v2", // 18 fotoga mustand avaneb esimesena; ?tuba=arvutituba&v=v1 avab vana
+    // fotod 8229–8237 (8, laiformaadis 8234 välja jäetud: topeltpildid) · poseerimine abbdfb9722664ed5b266aa0e0944ae8c,
+    // mustand 7cd3934e058f4defb415020304b10b74 (29.11, refine: false). IMG_8229 on sama foto mis vahekorruse „Kabineti uks“.
+    // Võti v1 = vaikimisi; fail on -v2 (esimene katse -v1.spz 7 fotoga jäi kasutamata, teised poosid).
+    vaated: [
+      { nimi: "Koridorist",     foto: "IMG_8229.jpg", p: [2.5151, 1.4288, -0.2768], q: [-0.07241, 0.77981, 0.06066, 0.61885] },
+      { nimi: "Uksest",         foto: "IMG_8230.jpg", p: [1.2379, 1.4536, 0.0709],  q: [-0.03415, 0.78493, 0.03424, 0.6177] },
+      { nimi: "Riiul ja laud",  foto: "IMG_8231.jpg", p: [1.24, 1.4419, 0.0666],    q: [-0.04589, 0.78104, 0.04616, 0.62107], nupp: false }, // sama vaade mis „Uksest“ (Maert 30.11)
+      { nimi: "Raamaturiiul",   foto: "IMG_8232.jpg", p: [0.174, 1.4728, -0.4756],  q: [-0.02821, 0.92646, 0.03125, 0.37404] },
+      { nimi: "Kirjutuslaud",   foto: "IMG_8233.jpg", p: [-0.5254, 1.4825, -0.1501], q: [-0.00592, 0.80796, -0.00932, 0.58914] },
+      { nimi: "Diivanisein",    foto: "IMG_8235.jpg", p: [-0.6313, 1.3892, 0.5466], q: [0.00791, 0.10952, -0.00809, 0.99392] },
+      { nimi: "Kapp ja uks",    foto: "IMG_8236.jpg", p: [-0.9561, 1.4644, 0.4792], q: [-0.02267, -0.43485, -0.0107, 0.90016] },
+      { nimi: "Koridori poole", foto: "IMG_8237.jpg", p: [0.6888, 1.4381, 0.2443],  q: [-0.08804, -0.558, -0.04706, 0.82382] },
+    ],
+    lisad: [],
+    mustandid: {
+      v1: { silt: "v1 · 8 fotot", url: "../atlas/arvutituba-mustand-v2.spz", poosid: null, video: [] },
+      // v2 = 18 fotot (8229–8237 ilma 8234-ta + 8347–8356), tasuline API (29.11): poseerimine 22df4512145a4be289f9ad5049eecdf9,
+      // mustand ce6802bc1f594db08096adb7c0507b40. Vanad ja uued fotod paigutusid õigesti (samad kohad 0,11–0,80 m).
+      // Fail on -v3, sest -v2.spz on juba vana tasuta mustand (võti v1).
+      v2: { silt: "v2 · 18 fotot", url: "../atlas/arvutituba-mustand-v3.spz",
+        sildid: [{ ruum: "vahekorrus", p: [1.6, 1.4, 0.06], vaade: "Trepp üles" }], // koridori uks („Koridori poole“ vasak piit + 0,4 m, 30.11)
+        poosid: [
+          { p: [2.6043, 1.4005, -0.1014], q: [-0.07134, 0.76129, 0.05706, 0.64195] }, // Koridorist = 8229
+          { p: [1.3184, 1.4215, 0.1717], q: [-0.03118, 0.76542, 0.03113, 0.64203] }, // Uksest = 8230
+          { p: [1.3201, 1.4111, 0.1674], q: [-0.04327, 0.76166, 0.04277, 0.64512] }, // Riiul ja laud = 8231
+          { p: [0.2842, 1.4479, -0.4324], q: [-0.02613, 0.91440, 0.02936, 0.40290] }, // Raamaturiiul = 8232
+          { p: [-0.4270, 1.4620, -0.1470], q: [-0.00265, 0.78932, -0.01057, 0.61389] }, // Kirjutuslaud = 8233
+          { p: [-0.5611, 1.3754, 0.5451], q: [0.00898, 0.08243, -0.01096, 0.99650] }, // Diivanisein = 8235
+          { p: [-0.9070, 1.4496, 0.4528], q: [-0.02270, -0.46321, -0.01323, 0.88586] }, // Kapp ja uks = 8236
+          { p: [0.7449, 1.4155, 0.3121], q: [-0.08682, -0.58404, -0.05129, 0.80544] }, // Koridori poole = 8237
+        ],
+        // uute fotode 8347–8356 asukohad [x, z]: laiendavad liikumisala
+        video: [[0.965,0.167],[-1.061,0.716],[-0.549,0.647],[-1.461,-0.128],[-1.596,-0.625],[-0.787,-0.823],[-0.190,-0.993],[0.293,-0.420],[0.110,0.470],[2.447,-0.159]] },
+    },
+  },
+};
+Object.values(TOAD).forEach((t) => {
+  const fotoPoosid = t.vaated.map((v) => ({ p: v.p, q: v.q }));
+  t.vaated.forEach((v) => { v.foto0 = v.foto; }); // versioon võib vaate foto asendada (mustand.fotod)
+  Object.values(t.mustandid).forEach((m) => { if (!m.poosid) m.poosid = fotoPoosid; });
+  t.lisad.forEach((l) => t.vaated.push({ nimi: l.nimi, foto: null, p: null, q: null, lisa: l }));
+});
+// Väikesed ruumid: ainult päris fotod (2–9 fotot, 3D-d pole). Sissepääsu silt on toa mustandi juures (sildid: …),
+// koordinaat selle mustandi teljestikus. lingid = nupud galerii all (saunale pääseb ainult pesuruumist).
+const LISARUUMID = {
+  pesuruum:  { nimi: "Pesuruum",  fotod: ["IMG_8185.jpg", "IMG_8186.jpg"], lingid: [{ ruum: "saun", tekst: "Saun ›" }] },
+  saun:      { nimi: "Saun",      fotod: ["IMG_8187.jpg", "IMG_8189.jpg"], lingid: [{ ruum: "pesuruum", tekst: "‹ Pesuruum" }] },
+  garaaz:    { nimi: "Garaaž",    fotod: ["IMG_8193.jpg", "IMG_8194.jpg"] },
+  katlaruum: { nimi: "Katlaruum", fotod: ["IMG_8198.jpg", "IMG_8199.jpg", "IMG_8200.jpg", "IMG_8201.jpg"] },
+  kelder:    { nimi: "Kelder",    fotod: ["IMG_8203.jpg", "IMG_8204.jpg", "IMG_8205.jpg"] },
+  wc:        { nimi: "WC",        fotod: ["IMG_8266.jpg", "IMG_8267.jpg"] },
+  vannituba: { nimi: "Vannituba", fotod: ["IMG_8269.jpg", "IMG_8270.jpg", "IMG_8271.jpg"] },
+  rodu:      { nimi: "Rõdu",      fotod: ["IMG_8218.jpg", "IMG_8219.jpg", "IMG_8220.jpg", "IMG_8221.jpg", "IMG_8222.jpg", "IMG_8223.jpg", "IMG_8224.jpg", "IMG_8225.jpg", "IMG_8226.jpg"] },
+};
+const SILDI_KAUGUS = 4.5; // meetrit: kaugemal silti ei näidata (muidu paistab läbi seinte)
+let tuba = null, VAATED = []; // valitud tuba ja selle vaatenurgad
+let praegu = 0; // viimati valitud vaatenurk
+
+const params = new URLSearchParams(location.search);
+const FLIP = params.get("flip") === "1"; // varuvariant, kui mudel on tagurpidi
+
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111111);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.1;
+controls.rotateSpeed = -0.35;   // pöörlemine paigal: lohistus pöörab vaadet nagu pea pööramine
+controls.enablePan = false;
+controls.enableZoom = false;    // ratas liigutab kaamerat ise (vt all)
+
+const statusEl = document.getElementById("status");
+let splat = null, ver = null;
+let KOHAD = []; // fotode ja videokaadrite asukohad: liikumispiir arvestab neid
+function laeTuba(id, verSoov, vaadeNimi) { // vaadeNimi: uksesildilt tulles avaneb see vaade (ukse juures)
+  lahkuKrundilt();
+  const tid = TOAD[id] ? id : "elutuba";
+  tuba = TOAD[tid];
+  VAATED = tuba.vaated;
+  ver = tuba.mustandid[verSoov] ? verSoov : (tuba.vaikimisi || "v1");
+  const m = tuba.mustandid[ver];
+  m.poosid.forEach((po, i) => { VAATED[i].p = po.p; VAATED[i].q = po.q; VAATED[i].foto = (m.fotod && m.fotod[i]) || VAATED[i].foto0; });
+  VAATED.forEach((v) => {
+    if (!v.lisa) return;
+    v.p = (m.lisaKohad && m.lisaKohad[v.nimi]) || m.poosid[v.lisa.koht].p;
+    v.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, THREE.MathUtils.degToRad(v.lisa.yaw + (m.yawNihe || 0)), 0, "YXZ")).toArray();
+  });
+  KOHAD = [...m.poosid.map((po) => po.p), ...m.video.map(([x, z]) => [x, 0, z])];
+  const pealkiriEl = document.getElementById("pealkiri");
+  pealkiriEl.textContent = tuba.nimi; // ostja näeb ainult toa nime, versioon on hiirega peale minnes
+  pealkiriEl.title = (m.liik || "mustand") + " " + m.silt;
+  document.querySelectorAll("#toad button").forEach((b) => b.classList.toggle("on", b.dataset.tuba === tid));
+  // vaatenurganupud selle toa järgi (enne 📷 nuppu)
+  ui.querySelectorAll("button.vaade").forEach((b) => b.remove());
+  VAATED.forEach((v) => {
+    const b = document.createElement("button");
+    b.textContent = v.nimi;
+    b.className = "vaade";
+    b.onclick = () => seaVaade(v);
+    b.hidden = v.nupp === false; // nupp: false = nuppu pole, foto jääb galeriisse (indeksid ei nihku)
+    ui.insertBefore(b, fotoBtn);
+  });
+  // link jääb toa juurde: ?tuba=kook avab köögi
+  const u = new URL(location.href);
+  if (tid === "elutuba") u.searchParams.delete("tuba"); else u.searchParams.set("tuba", tid);
+  history.replaceState(null, "", u);
+  if (splat) { scene.remove(splat); splat.dispose?.(); }
+  renderer.domElement.style.visibility = "hidden"; // eelmise toa kaader ei paista laadimise ajal (vt ootaPuhast)
+  statusEl.textContent = "Laen 3D-mudelit…";
+  statusEl.style.display = "";
+  const uus = splat = new SplatMesh({ url: m.url });
+  if (FLIP) splat.quaternion.set(1, 0, 0, 0);
+  scene.add(splat);
+  splat.initialized?.then?.(() => ootaPuhast(uus))
+    .catch?.((e) => { statusEl.textContent = "Viga: " + e.message; renderer.domElement.style.visibility = ""; });
+  // uksesildid selle mustandi teljestikus: väike ruum avab fotod, suur tuba avaneb ukse juurest (s.vaade)
+  SILDID = (m.sildid || []).map((s) => {
+    const suur = TOAD[s.ruum];
+    const b = document.createElement("button");
+    b.textContent = "🚪 " + (suur || LISARUUMID[s.ruum]).nimi;
+    b.hidden = true;
+    b.onclick = () => (suur ? laeTuba(s.ruum, null, s.vaade) : avaRuum(s.ruum));
+    return { p: new THREE.Vector3(...s.p), el: b, max: s.kaugus || SILDI_KAUGUS };
+  });
+  sildidEl.replaceChildren(...SILDID.map((s) => s.el));
+  seaVaade(VAATED.find((v) => v.nimi === vaadeNimi) || VAATED[0], true);
+}
+const sildidEl = document.getElementById("sildid");
+let SILDID = [];
+const tmpV = new THREE.Vector3();
+function uuendaSildid() {
+  const w = innerWidth, h = innerHeight;
+  for (const s of SILDID) {
+    const kaug = camera.position.distanceTo(s.p);
+    tmpV.copy(s.p).project(camera);
+    const nahtav = (!s.kiht || s.kiht.visible) && kaug < s.max && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05;
+    s.el.hidden = !nahtav;
+    if (nahtav) {
+      s.el.style.transform = `translate(${((tmpV.x + 1) / 2) * w}px, ${((1 - tmpV.y) / 2) * h}px) translate(-50%, -50%)`;
+      s.el.style.opacity = Math.min(1, (s.max - kaug) / 1.2).toFixed(2); // hääbub kauguse piiril
+    }
+  }
+}
+
+// Krunt: stiliseeritud 3D-kaart (29.11). Maa- ja Ruumiameti ortofoto + katastripiir 56801:001:0408 + lihtsustatud hooned. 0 krediiti.
+// Lähteandmed L-EST97 (EPSG:3301). Kohalik teljestik: x = ida − E0, z = −(põhi − N0), y üles, 1 ühik = 1 m.
+const E0 = 536798, N0 = 6470225; // ≈ krundi keskpunkt
+const KRUNT = {
+  pindala: 1785,
+  orto: { url: "../krunt/ortofoto-0408.jpg", ida: [536746, 536850], pohi: [6470173, 6470277], // 104 × 104 m, 2048 px, kiht EESTIFOTO
+    // kaetakse kõrvalt võetud maapinnaga (pildi pikslid): ala = hulknurk, proov = [x, y, laius, kõrgus]
+    kata: [{ nimi: "matkaauto (naabri maja varjus)", ala: [[1316, 902], [1350, 948], [1236, 1052], [1197, 1000]], proov: [1235, 1055, 60, 40] }] },
+  piir: [[536766.86, 6470215.06], [536789.67, 6470194.01], [536829.74, 6470234.58], [536807.67, 6470256.38]], // [ida, põhi], kataster ky_kehtiv
+  // ehitisregistri põhiplaan: [põhi, ida] (registris x = põhi, y = ida). Ortofotol peaaegu lame eterniitkatus.
+  // aed: Maert märkis 29.11 kaardil (?margi=1), sirgestatud ristkülikuks (nihe ≤ 0,6 m). Vahed tänava poolel = väravad.
+  // Aed on katastripiiriga sama kujuga (29,95 × 58,72 m, 1759 m²), aga ~4,6 m lääne pool: edel +3,9, loode +2,6, kagu −3,6, tänav −2,9 m.
+  aed: [[[536762.6, 6470214.28], [536783.96, 6470193.29], [536825.13, 6470235.16], [536823.81, 6470236.46]],
+        [[536820.74, 6470239.47], [536819.49, 6470240.71]],
+        [[536818.22, 6470241.95], [536803.77, 6470256.16], [536762.6, 6470214.28]]],
+  // Nurgad: 0 ida, 1 põhi, 2 lääs, 3–4 astang edelaseinas, 5 lõuna. Kuju fotode järgi (30.11, majafotod + originaalid/aed-muud).
+  // Ühepoolne katus langeb aia (edela) poole ja piki maja loode poole. Seina ülaserva kõrgus (m) tänava (kirde) ja aia (edela) seinal
+  // kolmes kohas: kaguotsas, murdekohas (murre m kaguotsast, seal on ka tänava poolel korruste nihe) ja loodeotsas.
+  // Räästas on igal pool ühesugune (Maert 30.11: tänava pool kallet ega tumedamat riba pole). ulatus = räästas (m).
+  maja: { nurgad: [[6470238.34, 536813.67], [6470248.44, 536802.87], [6470240.22, 536795.18], [6470235.33, 536800.40], [6470236.46, 536801.46], [6470231.25, 536807.04]],
+    katus: { kirde: [7.3, 6.2, 5.6], edel: [5.6, 5.0, 4.7], murre: 9.8, ulatus: 0.35 },
+    // avad: [sein, algus, laius, alt, kõrgus, liik], sein i = nurgast i järgmiseni, algus = m nurgast i, alt = m maast. Hinnatud fotodelt (±0,3 m).
+    // liik: a aken, u uks, g garaažiuks, k klaasplokid, n ukse nišš, v karniis (korruste vahel)
+    avad: [
+      // 0: tänava (kirde) sein kaguotsast. Kaguosas kaks korrust, murdekohast loode pool poolkorrus madalamal.
+      [0, 2.35, 2.05, 4.4, 1.75, "a"], [0, 6.1, 1.05, 4.8, 1.1, "a"], [0, 8.1, 1, 4.75, 1.05, "a"],
+      [0, 5.95, 1.1, 1.6, 1.05, "a"], [0, 8.05, 1, 1.55, 1, "a"],
+      [0, 10.45, 1.7, 2.8, 1.6, "a"], [0, 10.45, 1.7, 0.6, 0.75, "a"], [0, 13, 1.5, 0.6, 0.7, "a"],
+      [0, 0, 9.8, 2.6, 0.1, "v"], [0, 9.8, 4.99, 1.6, 0.1, "v"],
+      // 1: loodeotsa sein põhjanurgast
+      [1, 2, 1.8, 2.9, 1.5, "a"], [1, 5.8, 1, 2.9, 1.4, "a"], [1, 2.2, 1.3, 0.8, 0.7, "a"], [1, 5.9, 0.9, 0.8, 0.65, "a"], [1, 0, 11.26, 1.6, 0.1, "v"],
+      // 2: rõdu sein läänenurgast: klaasplokid ja rõdu klaasuks (rõdu põrand ~2,1 m)
+      [2, 0.8, 1.4, 2.1, 2, "k"], [2, 3.6, 2, 2.1, 2.1, "a"],
+      // 4: aia (edela) sein astangust: ülemine aken ja alumise korruse 5 akent (väätide taga, IMG_8315)
+      [4, 0.2, 1.6, 3.3, 1.1, "a"], [4, 0.35, 1, 1.35, 0.65, "a"], [4, 1.75, 0.9, 1.35, 0.65, "a"], [4, 3, 0.9, 1.35, 0.65, "a"],
+      [4, 4.2, 0.9, 1.35, 0.65, "a"], [4, 5.35, 0.9, 1.35, 0.65, "a"], [4, 0, 7.63, 2.6, 0.1, "v"],
+      // 5: kaguotsa sein lõunanurgast: garaažiuks, sauna aken (trellidega), nišis pruun välisuks, üleval aken
+      [5, 0.5, 2.3, 0, 2.2, "g"], [5, 3.4, 1.4, 1.2, 0.9, "a"], [5, 7.1, 2.3, 0, 2.5, "n"], [5, 7.4, 1.6, 0, 2.2, "u"], [5, 0.6, 1.4, 3.2, 1.5, "a"],
+      [5, 0, 9.71, 2.6, 0.1, "v"],
+    ],
+    // rõdu seina 2 (läänenurgast astanguni) ees: sügavus ja põranda kõrgus (m), postid = m läänenurgast (maast katuseni), alumised = ainult põranda all.
+    // Katus jätkub üle rõdu sama kaldega.
+    rodu: { sugavus: 2.3, porand: 2.1, postid: [0.3, 3.6, 6.9], alumised: [2, 5.3] },
+    // viinamarjaväädid sõrestikul: [sein, algus, pikkus, kõrgus]. Aia sein (IMG_8315, IMG_8318, maja-aed) ja kaguotsas garaažiukse ja
+    // välisukse vahel ümber sauna akna (IMG_8305, Maert 30.11): akna kõrval kõrgelt, akna all madalalt, et aken jääks näha.
+    vaadid: [[4, 0.1, 7.2, 2.3], [5, 2.9, 0.6, 2.3], [5, 4.75, 0.7, 2.3], [5, 3.4, 1.4, 1]] },
+  // samm 2 (30.11), asukohad ortofotolt. Kasvuhoone: valge kilega võrestik, pikk külg aiaga paralleelne (suund = kraadid idast vastupäeva).
+  kasvuhoone: { kesk: [536774.41, 6470216.22], suund: 45.5, pikkus: 8, laius: 4.5, sein: 1.8, hari: 2.6 },
+  // puud: [ida, põhi, liik (PUULIIGID), suurus 0 väike / 1 keskmine / 2 suur]. Esimesed 3 ortofotolt (Maert kinnitas 30.11),
+  // ülejäänud märkis Maert 30.11 ise (?margi=1).
+  puud: [[536788.66, 6470236.98, "puu", 1], [536797.80, 6470248.31, "puu", 2], [536804.91, 6470251.36, "kuusk", 1],
+    [536782.87, 6470231.18, "ounapuu", 2], [536786.8, 6470235.23, "poosas", 2], [536785.14, 6470233.54, "poosas", 2], [536788.29, 6470226.6, "ounapuu", 1],
+    [536800.12, 6470225.21, "poosas", 1], [536798.38, 6470223.35, "poosas", 0], [536791.06, 6470215.89, "pirnipuu", 2], [536789.66, 6470214.85, "poosas", 1],
+    [536788.21, 6470213.53, "poosas", 1], [536793.35, 6470218.03, "poosas", 1], [536805.86, 6470217.66, "poosas", 1], [536807.2, 6470217.93, "poosas", 0],
+    [536816.42, 6470241.15, "poosas", 2], [536822.88, 6470234.59, "poosas", 2], [536791.7, 6470216.53, "poosas", 1], [536792.54, 6470217.21, "pirnipuu", 1],
+    [536783.67, 6470220.49, "ounapuu", 1], [536781.74, 6470217.8, "poosas", 2], [536776.6, 6470202.11, "poosas", 1], [536784.83, 6470210.13, "poosas", 0],
+    [536783.53, 6470208.65, "poosas", 0], [536782.5, 6470207.5, "poosas", 0], [536787.37, 6470198.44, "poosas", 1], [536789.46, 6470200.3, "poosas", 1],
+    [536787.87, 6470201.72, "poosas", 1], [536785.59, 6470211.11, "puu", 0], [536778.88, 6470214.68, "ounapuu", 0], [536776.92, 6470212.85, "poosas", 1],
+    [536773.2, 6470221.93, "poosas", 2], [536805.28, 6470249.62, "poosas", 1], [536778.99, 6470204.67, "poosas", 1], [536774.39, 6470210.66, "poosas", 1]],
+  mootkava: { algus: [536772.31, 6470200.53], suund: -44.5, pikkus: 10 }, // maapinnal 3 m edelaaiast väljas, aiaga paralleelne, 2 m lõigud
+  // samm 3 (30.11): rõdu fotod (originaalid/aed → ../krunt/fotod/, 1600 px JPG; Maert kinnitas kohad) + 4 majafotot (suvi, Maerdi
+  // kollaažist lõigatud, ~536 px; originaalid puuduvad). EXIF-is GPS-i pole: koht ja suund hinnatud fotodelt ja ortofotolt (aknad,
+  // kuusk, postkast, naabrimajad). koht = [ida, põhi], korgus = silmade kõrgus (m), suund = kompassikraadid (0 = põhi, päripäeva),
+  // nupp = 📷 nupu kaugus postist vaate suunas (m, miinus = fotograafi taga, et nupp ei läheks maja peale). Järjekord = fotovaataja nooled.
+  fotod: [
+    { foto: "IMG_8226.jpg", nimi: "Rõdult kagu poole", koht: [536796.15, 6470237.65], korgus: 4, suund: 146, nupp: 9 },
+    { foto: "IMG_8224.jpg", nimi: "Rõdult edela poole", koht: [536796.15, 6470237.65], korgus: 4, suund: 204, nupp: 9 },
+    { foto: "IMG_8225.jpg", nimi: "Rõdult lääne poole", koht: [536796.15, 6470237.65], korgus: 4, suund: 265, nupp: 9 },
+    { foto: "maja-aed.jpg", nimi: "Maja aia poolt", koht: [536789.5, 6470225.5], korgus: 1.6, suund: 46, nupp: -3, suvi: true },
+    { foto: "maja-pohi.jpg", nimi: "Maja põhja poolt", koht: [536806, 6470259], korgus: 1.6, suund: 186, nupp: -3, suvi: true },
+    { foto: "maja-tanav.jpg", nimi: "Maja tänava poolt", koht: [536816.4, 6470252.2], korgus: 1.6, suund: 224, nupp: -3, suvi: true },
+    { foto: "maja-ida.jpg", nimi: "Maja ida poolt", koht: [536825.5, 6470241], korgus: 1.6, suund: 266, nupp: -3, suvi: true },
+  ],
+};
+const FOTO_NURK = THREE.MathUtils.degToRad(60); // kiilu laius kaardil (päris vaatenurk on laiem, aga kiilud kattuksid)
+// puuliigid: d = krooni läbimõõt, h = kõrgus (m) suurustel [väike, keskmine, suur]; vili = viljade täppide värv kroonil
+const PUULIIGID = {
+  puu:       { nimi: "Puu", osastav: "puud", kuju: "leht", d: [3, 5, 7], h: [5, 8, 11] },
+  ounapuu:   { nimi: "Õunapuu", osastav: "õunapuud", kuju: "leht", d: [2.5, 4, 5.5], h: [3, 4.5, 6], vili: 0xd23b2a },
+  pirnipuu:  { nimi: "Pirnipuu", osastav: "pirnipuud", kuju: "leht", d: [2, 3.5, 5], h: [3.5, 5.5, 7.5], vili: 0xe0c33c },
+  kirsipuu:  { nimi: "Kirsipuu", osastav: "kirsipuud", kuju: "leht", d: [2, 3.5, 5], h: [3, 4.5, 6], vili: 0x9b1530 },
+  ploomipuu: { nimi: "Ploomipuu", osastav: "ploomipuud", kuju: "leht", d: [2, 3.5, 5], h: [3, 4.5, 6], vili: 0x5b2a7a },
+  kuusk:     { nimi: "Kuusk", osastav: "kuuske", kuju: "okas", d: [2, 3.5, 5], h: [4, 8, 12] },
+  poosas:    { nimi: "Põõsas", osastav: "põõsast", kuju: "poosas", d: [1.2, 2, 3], h: [0.8, 1.5, 2.2] },
+};
+const PUU_MAT = {
+  tyvi: new THREE.MeshLambertMaterial({ color: 0x6b4a32 }),
+  leht: new THREE.MeshLambertMaterial({ color: 0x5d8c3a, flatShading: true }),
+  okas: new THREE.MeshLambertMaterial({ color: 0x2f5a35, flatShading: true }),
+  poosas: new THREE.MeshLambertMaterial({ color: 0x4e7a33, flatShading: true }),
+};
+function teePuu(liik, s) { // lihtne madala polügoonsusega puu: lehtpuu = ümar kroon, kuusk = koonus, põõsas = madal pall
+  const t = PUULIIGID[liik] || PUULIIGID.puu, d = t.d[s], ph = t.h[s], puu = new THREE.Group();
+  if (t.kuju === "poosas") {
+    const k = new THREE.Mesh(new THREE.IcosahedronGeometry(d / 2, 1), PUU_MAT.poosas);
+    k.scale.y = ph / d;
+    k.position.y = ph / 2;
+    return puu.add(k);
+  }
+  const tyvi = new THREE.Mesh(new THREE.CylinderGeometry(0.1 + d * 0.01, 0.15 + d * 0.01, ph * 0.5, 6), PUU_MAT.tyvi);
+  tyvi.position.y = ph * 0.25;
+  puu.add(tyvi);
+  if (t.kuju === "okas") {
+    const k = new THREE.Mesh(new THREE.ConeGeometry(d / 2, ph * 0.85, 8), PUU_MAT.okas);
+    k.position.y = ph * 0.15 + ph * 0.425;
+    return puu.add(k);
+  }
+  const kk = Math.min(d, ph * 0.65), k = new THREE.Mesh(new THREE.IcosahedronGeometry(d / 2, 1), PUU_MAT.leht);
+  k.scale.y = kk / d;
+  k.position.y = ph - kk / 2;
+  puu.add(k);
+  if (t.vili) { // viljapuul värvilised täpid krooni pinnal
+    const vm = new THREE.MeshLambertMaterial({ color: t.vili });
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.4, y = ((i % 3) - 1) * 0.45, r = (d / 2) * 0.95 * Math.sqrt(1 - y * y);
+      const v = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2 + d * 0.04, 0), vm);
+      v.position.set(Math.cos(a) * r, k.position.y + y * (kk / 2), Math.sin(a) * r);
+      puu.add(v);
+    }
+  }
+  return puu;
+}
+const v2 = (ida, pohi) => new THREE.Vector2(ida - E0, pohi - N0); // kuju tasandis (x, põhi); rotateX(−90°) viib selle maapinnale
+function laiendaServi(pts, dd) { // hulknurga serv i (nurgast i järgmiseni) dd[i] meetrit väljapoole; 0 = sisesein teise mahu vastu
+  const n = pts.length, ala = pts.reduce((s, p, i) => { const q = pts[(i + 1) % n]; return s + p.x * q.y - q.x * p.y; }, 0);
+  const nrm = (a, b) => new THREE.Vector2(b.y - a.y, a.x - b.x).normalize().multiplyScalar(ala > 0 ? 1 : -1);
+  return pts.map((p, i) => {
+    const h = (i - 1 + n) % n, n1 = nrm(pts[h], p), n2 = nrm(p, pts[(i + 1) % n]), d1 = dd[h], d2 = dd[i];
+    const det = n1.x * n2.y - n1.y * n2.x; // nihe x: x·n1 = d1 ja x·n2 = d2
+    if (Math.abs(det) < 1e-6) return p.clone().addScaledVector(n2, Math.max(d1, d2)); // kõrvuti servad ühel joonel
+    return p.clone().add(new THREE.Vector2((d1 * n2.y - n1.y * d2) / det, (n1.x * d2 - d1 * n2.x) / det));
+  });
+}
+function maht(pts, alla, yles) { // püstine hulknurkne maht, iga nurga all- ja ülakõrgus eraldi (kaldkatus): küljed, pealne, alune
+  const kylg = [], pealne = [], alune = [], P = (p, y) => [p.x, y, -p.y];
+  pts.forEach((a, i) => {
+    const j = (i + 1) % pts.length, b = pts[j];
+    kylg.push(...P(a, alla[i]), ...P(b, alla[j]), ...P(b, yles[j]), ...P(a, alla[i]), ...P(b, yles[j]), ...P(a, yles[i]));
+  });
+  THREE.ShapeUtils.triangulateShape(pts, []).forEach((t) => t.forEach((i) => { pealne.push(...P(pts[i], yles[i])); alune.push(...P(pts[i], alla[i])); }));
+  const geo = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+  return { kylg: geo(kylg), pealne: geo(pealne), alune: geo(alune) };
+}
+function majaOsad(P) { // seinte perimeeter, katus kahe tükina murdekohast ja kõrgus H(p) (KRUNT.maja.katus)
+  const [A, B, C, D, E, F] = P, k = KRUNT.maja.katus;
+  const u = B.clone().sub(A).normalize(), w = F.clone().sub(A).normalize(); // u piki maja loode poole, w tänava seinast aia poole
+  const L = A.distanceTo(B), S = A.distanceTo(F), s = (p) => p.clone().sub(A).dot(u);
+  const lin = ([a, b, c], x) => (x <= k.murre ? a + ((b - a) * x) / k.murre : b + ((c - b) * (x - k.murre)) / (L - k.murre));
+  const H = (p) => { const x = s(p), ne = lin(k.kirde, x); return ne + ((lin(k.edel, x) - ne) * p.clone().sub(A).dot(w)) / S; };
+  const M1 = A.clone().addScaledVector(u, k.murre), M2 = C.clone().lerp(D, (s(C) - k.murre) / (s(C) - s(D)));
+  const r = KRUNT.maja.rodu.sugavus, valja = (p) => p.clone().addScaledVector(w, r); // rõdu katus seina 2 ees
+  return { sein: [A, M1, B, C, M2, D, E, F], H, katused: [ // valjas: kas serval on räästas (välissein) või mitte (teise tüki vastas)
+    { pts: [A, M1, M2, D, E, F], valjas: [1, 0, 0, 1, 1, 1] },
+    { pts: [M1, B, C, M2], valjas: [1, 1, 0, 0] },
+    { pts: [C, valja(C), valja(M2), valja(D), D, M2], valjas: [1, 1, 1, 1, 0, 0] },
+  ] };
+}
+function seinal(P, i) { // seina i algus, suund ja väljapoole normaal (kaardi tasandis) + pööre, millega tasapind seinast välja vaatab
+  const n = P.length, ala = P.reduce((s, p, j) => { const q = P[(j + 1) % n]; return s + p.x * q.y - q.x * p.y; }, 0);
+  const p = P[i], t = P[(i + 1) % n].clone().sub(p).normalize(), nv = new THREE.Vector2(t.y, -t.x).multiplyScalar(ala > 0 ? 1 : -1);
+  return { p, t, nv, rot: Math.atan2(nv.x, -nv.y), pikkus: p.distanceTo(P[(i + 1) % n]) };
+}
+function majaRodu(P, H, G) { // rõdu: betoonpõrand, metallpostid ja piire (KRUNT.maja.rodu, sein 2)
+  const R = KRUNT.maja.rodu, { p, t, nv, pikkus } = seinal(P, 2);
+  const at = (a, d) => p.clone().addScaledVector(t, a).addScaledVector(nv, d); // a piki seina, d seinast välja
+  const betoon = new THREE.MeshLambertMaterial({ color: 0x8f8b84 }), metall = new THREE.MeshLambertMaterial({ color: 0x4d5054 });
+  const klaas = new THREE.MeshBasicMaterial({ color: 0x2a2c2e, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  const pr = [at(0, 0), at(pikkus, 0), at(pikkus, R.sugavus), at(0, R.sugavus)], m = maht(pr, pr.map(() => R.porand - 0.2), pr.map(() => R.porand));
+  G.add(new THREE.Mesh(m.pealne, betoon), new THREE.Mesh(m.kylg, betoon), new THREE.Mesh(m.alune, betoon));
+  const post = (a, korgus) => { const q = at(a, R.sugavus - 0.1), o = new THREE.Mesh(new THREE.BoxGeometry(0.1, korgus, 0.1), metall); o.position.set(q.x, korgus / 2, -q.y); G.add(o); };
+  R.postid.forEach((a) => post(a, H(at(a, R.sugavus - 0.1)) - 0.2));
+  R.alumised.forEach((a) => post(a, R.porand - 0.2));
+  [[at(0, R.sugavus), at(pikkus, R.sugavus)], [at(0, 0), at(0, R.sugavus)], [at(pikkus, 0), at(pikkus, R.sugavus)]].forEach(([a, b]) => {
+    const len = a.distanceTo(b), nurk = Math.atan2(b.y - a.y, b.x - a.x), x = (a.x + b.x) / 2, z = -(a.y + b.y) / 2;
+    const latt = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), metall), sein = new THREE.Mesh(new THREE.PlaneGeometry(len, 1), klaas);
+    latt.position.set(x, R.porand + 1, z); sein.position.set(x, R.porand + 0.5, z);
+    latt.rotation.y = sein.rotation.y = nurk;
+    G.add(latt, sein);
+  });
+}
+function majaVaadid(P, G) { // viinamarjaväädid: madala polügoonsusega lehemütsid sõrestikul seina ääres (KRUNT.maja.vaadid)
+  const leht = new THREE.MeshLambertMaterial({ color: 0x557f34, flatShading: true }), geo = new THREE.IcosahedronGeometry(0.42, 0);
+  KRUNT.maja.vaadid.forEach(([i, a, l, k]) => {
+    const { p, t, nv } = seinal(P, i), n = Math.max(2, Math.round(l / 0.8));
+    for (let j = 0; j < n; j++) for (let y = 0.45; y < k; y += 0.65) {
+      const x = a + ((j + 0.5) * l) / n + Math.sin(j * 3.7 + y * 5) * 0.15, q = p.clone().addScaledVector(t, x).addScaledVector(nv, 0.2);
+      const o = new THREE.Mesh(geo, leht);
+      o.scale.set(1.25, 1, 0.5);
+      o.position.set(q.x, y + Math.cos(j * 2.3 + y) * 0.1, -q.y);
+      o.rotation.set(0, Math.atan2(nv.x, -nv.y), (j + y) * 0.9);
+      G.add(o);
+    }
+  });
+}
+const AVA_VARV = { a: 0x4a5d70, u: 0x5b3b26, g: 0x3c3f42, k: 0xdcdfd9, n: 0x5e5a53, v: 0x8c877e };
+function majaAvad(P, G) { // aknad, uksed ja karniisid seinte peale (KRUNT.maja.avad); polygonOffset, et ei virvendaks seinaga
+  const n = P.length, ala = P.reduce((s, p, i) => { const q = P[(i + 1) % n]; return s + p.x * q.y - q.x * p.y; }, 0), mats = {};
+  const mat = (liik, f) => (mats[liik + f] ??= new THREE.MeshLambertMaterial({ color: liik === "raam" ? 0xf2f2ee : AVA_VARV[liik], polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f }));
+  KRUNT.maja.avad.forEach(([i, a, l, alt, k, liik]) => {
+    const p = P[i], t = P[(i + 1) % n].clone().sub(p).normalize();
+    const nv = new THREE.Vector2(t.y, -t.x).multiplyScalar(ala > 0 ? 1 : -1); // seinast väljapoole
+    const c = p.clone().addScaledVector(t, a + l / 2), rot = Math.atan2(nv.x, -nv.y);
+    const lisa = (geo, m, nihe) => { const o = new THREE.Mesh(geo, m); o.position.set(c.x + nv.x * nihe, alt + k / 2, -(c.y + nv.y * nihe)); o.rotation.y = rot; G.add(o); };
+    if (liik === "v") return lisa(new THREE.BoxGeometry(l, k, 0.12), mat("v", 0), 0);
+    if (liik === "n") return lisa(new THREE.PlaneGeometry(l, k), mat("n", -1), 0.015);
+    lisa(new THREE.PlaneGeometry(l + 0.14, k + 0.14), liik === "a" || liik === "k" ? mat("raam", -2) : mat("v", -2), 0.03); // raam
+    lisa(new THREE.PlaneGeometry(l, k), mat(liik, -3), 0.05);
+  });
+}
+let krunt = null, krundil = false; // krunt = THREE.Group, ehitatakse esimesel avamisel
+function ehitaKrunt() {
+  const g = new THREE.Group();
+  const { ida, pohi } = KRUNT.orto;
+  const W = ida[1] - ida[0], H = pohi[1] - pohi[0];
+  const c = v2((ida[0] + ida[1]) / 2, (pohi[0] + pohi[1]) / 2);
+  const tex = new THREE.Texture(); // pilt läheb enne tekstuuriks kanvase kaudu, et matkaauto ära katta
+  const img = new Image();
+  img.onload = () => { tex.image = kataOrto(img); tex.needsUpdate = true; statusEl.style.display = "none"; };
+  img.onerror = () => { statusEl.textContent = "Ortofoto jäi laadimata"; };
+  img.src = KRUNT.orto.url;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const maa = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex }));
+  maa.rotation.x = -Math.PI / 2; // pildi ülaserv = põhi
+  maa.position.set(c.x, 0, -c.y);
+  g.add(maa);
+  // väljaspool krunti tumedam: ruut, mille sees on krundikujuline auk
+  const piir = KRUNT.piir.map(([e, n]) => v2(e, n));
+  const valis = new THREE.Shape([v2(ida[0], pohi[0]), v2(ida[1], pohi[0]), v2(ida[1], pohi[1]), v2(ida[0], pohi[1])]);
+  valis.holes.push(new THREE.Path(piir));
+  const tume = new THREE.Mesh(new THREE.ShapeGeometry(valis), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
+  tume.rotation.x = -Math.PI / 2;
+  tume.position.y = 0.03;
+  const piirG = new THREE.Group(), aedG = new THREE.Group();
+  piirG.add(tume);
+  // piirijoon: kollane lint maapinnal
+  const piirMat = new THREE.MeshBasicMaterial({ color: 0xffd23f });
+  piir.forEach((a, i) => {
+    const b = piir[(i + 1) % piir.length];
+    const lint = new THREE.Mesh(new THREE.BoxGeometry(a.distanceTo(b) + 0.3, 0.12, 0.3), piirMat);
+    lint.position.set((a.x + b.x) / 2, 0.08, -(a.y + b.y) / 2);
+    lint.rotation.y = Math.atan2(b.y - a.y, b.x - a.x);
+    piirG.add(lint);
+  });
+  // aed: püstine poolläbipaistev valge sein 1,2 m, ülemine latt ja postid ~2,5 m tagant (eristub maapinnal olevast piirist)
+  const aedMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+  const lattMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const postGeo = new THREE.BoxGeometry(0.12, 1.3, 0.12);
+  KRUNT.aed.forEach((joon) => {
+    const pts = joon.map(([e, n]) => v2(e, n));
+    pts.slice(1).forEach((b, i) => {
+      const a = pts[i], len = a.distanceTo(b), nurk = Math.atan2(b.y - a.y, b.x - a.x);
+      const kesk = new THREE.Vector3((a.x + b.x) / 2, 0, -(a.y + b.y) / 2);
+      const sein = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.2), aedMat);
+      sein.position.copy(kesk).setY(0.6);
+      sein.rotation.y = nurk;
+      const latt = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.07), lattMat);
+      latt.position.copy(kesk).setY(1.2);
+      latt.rotation.y = nurk;
+      aedG.add(sein, latt);
+      const k = Math.max(1, Math.round(len / 2.5));
+      for (let j = 0; j <= k; j++) {
+        const p = a.clone().lerp(b, j / k);
+        const post = new THREE.Mesh(postGeo, lattMat);
+        post.position.set(p.x, 0.65, -p.y);
+        aedG.add(post);
+      }
+    });
+  });
+  g.add(piirG, aedG);
+  // maja: seinad põhiplaani järgi, kaldkatus fotode järgi (KRUNT.maja.katus), aknad, rõdu. Seinad hallid nagu fotodel, katus eterniithall, räästaserv tume.
+  const majaKuju = KRUNT.maja.nurgad.map(([n, e]) => v2(e, n));
+  const h = Math.max(...KRUNT.maja.katus.kirde), majaG = new THREE.Group();
+  const seinaMat = new THREE.MeshLambertMaterial({ color: 0xa39e95, side: THREE.DoubleSide });
+  const katusMat = new THREE.MeshLambertMaterial({ color: 0x7f858b, side: THREE.DoubleSide });
+  const servMat = new THREE.MeshLambertMaterial({ color: 0x34373b, side: THREE.DoubleSide });
+  const joonMat = new THREE.LineBasicMaterial({ color: 0x3a3a3a });
+  const servaga = (geo, mat) => new THREE.Mesh(geo, mat).add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 15), joonMat));
+  const { sein, H: majaH, katused } = majaOsad(majaKuju);
+  majaG.add(servaga(maht(sein, sein.map(() => 0), sein.map(majaH)).kylg, seinaMat));
+  katused.forEach((o) => {
+    const r = laiendaServi(o.pts, o.valjas.map((v) => v * KRUNT.maja.katus.ulatus)), rh = r.map(majaH);
+    const k = maht(r, rh.map((y) => y - 0.2), rh.map((y) => y + 0.06)); // katuseplaat katab seina ülaserva
+    majaG.add(servaga(k.pealne, katusMat), servaga(k.kylg, servMat), new THREE.Mesh(k.alune, servMat));
+  });
+  majaAvad(majaKuju, majaG); // otse majaG sisse: klõps aknal viib samuti majja
+  majaRodu(majaKuju, majaH, majaG);
+  g.add(majaG);
+  // kasvuhoone: valge poolläbipaistev viilkatusega klots
+  const kh = KRUNT.kasvuhoone, kp = v2(...kh.kesk), B = kh.laius / 2;
+  const profiil = new THREE.Shape([new THREE.Vector2(-B, 0), new THREE.Vector2(B, 0), new THREE.Vector2(B, kh.sein), new THREE.Vector2(0, kh.hari), new THREE.Vector2(-B, kh.sein)]);
+  const khGeo = new THREE.ExtrudeGeometry(profiil, { depth: kh.pikkus, bevelEnabled: false });
+  khGeo.translate(0, 0, -kh.pikkus / 2);
+  const kasvuhoone = new THREE.Mesh(khGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
+  kasvuhoone.add(new THREE.LineSegments(new THREE.EdgesGeometry(khGeo), new THREE.LineBasicMaterial({ color: 0xffffff })));
+  const sa = THREE.MathUtils.degToRad(kh.suund);
+  kasvuhoone.rotation.y = Math.atan2(Math.cos(sa), -Math.sin(sa)); // pikk külg (kohalik z) suunda sa
+  kasvuhoone.position.set(kp.x, 0.04, -kp.y); // 4 cm maast: põhi ei kattu maapinnaga (muidu virvendab)
+  g.add(kasvuhoone);
+  // puud ja põõsad (KRUNT.puud), legendis oma kiht
+  const puudG = new THREE.Group();
+  KRUNT.puud.forEach(([e, n, liik, s]) => {
+    const p = v2(e, n), puu = teePuu(liik, s);
+    puu.position.set(p.x, 0, -p.y);
+    puu.rotation.y = (e * 7.3) % (2 * Math.PI); // eri puudel eri pööre, et ei näeks kloonidena välja
+    puudG.add(puu);
+  });
+  majaVaadid(majaKuju, puudG); // väädid on taimed: peidetakse koos puudega
+  g.add(puudG);
+  // fotopunktid: post pildistamise kohas, kiil näitab vaate suunda; klõps kiilul või 📷 nupul avab päris foto
+  const fotoG = new THREE.Group(), kiilud = [], fotoNupud = [], kohad = {};
+  const postMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  KRUNT.fotod.forEach((f, k) => {
+    const p = v2(...f.koht), b = THREE.MathUtils.degToRad(90 - f.suund); // b = nurk idast vastupäeva
+    const kGeo = new THREE.CircleGeometry(8, 16, b - FOTO_NURK / 2, FOTO_NURK).rotateX(-Math.PI / 2);
+    const kiil = new THREE.Mesh(kGeo, new THREE.MeshBasicMaterial({ color: 0x6cc4ff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    kiil.add(new THREE.LineSegments(new THREE.EdgesGeometry(kGeo), new THREE.LineBasicMaterial({ color: 0xffffff }))); // ainult välisserv
+    kiil.position.set(p.x, f.korgus, -p.y);
+    kiil.userData.k = k;
+    kiilud.push(kiil);
+    fotoG.add(kiil);
+    const id = f.koht.join();
+    if (!kohad[id]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, f.korgus, 6), postMat);
+      post.position.set(p.x, f.korgus / 2, -p.y);
+      fotoG.add(post);
+      kohad[id] = { p, korgus: f.korgus, k, n: 0, s: new THREE.Vector2(), nupp: f.nupp };
+    }
+    kohad[id].n++;
+    kohad[id].s.add(new THREE.Vector2(Math.cos(b), Math.sin(b)));
+  });
+  Object.values(kohad).forEach((ko) => { // nupp kiilude ees või fotograafi taga (KRUNT.fotod nupp): ei kata kiile ega „Sisene majja“ nuppu
+    const s = ko.s.normalize().multiplyScalar(ko.nupp).add(ko.p);
+    const nupp = document.createElement("button");
+    nupp.textContent = ko.n === 1 ? "📷" : `📷 ${ko.n} fotot`; // üks foto: kompaktne nupp (mobiilis mahub, kaart jääb puhtam)
+    nupp.title = nupp.ariaLabel = ko.n === 1 ? "Foto: " + KRUNT.fotod[ko.k].nimi : `${ko.n} fotot`;
+    nupp.onclick = () => avaAiaFoto(ko.k);
+    fotoNupud.push({ p: new THREE.Vector3(s.x, ko.korgus, -s.y), el: nupp, max: 1e9, kiht: fotoG });
+  });
+  g.add(fotoG);
+  const valiKiil = (k) => kiilud.forEach((m, i) => { m.material.opacity = i === k ? 0.85 : 0.5; }); // viimati vaadatud foto kiil heledam
+  // mõõtkava: 10 m maapinnal, 2 m valged ja tumedad lõigud
+  const mk = KRUNT.mootkava, m0 = v2(...mk.algus), lk = mk.pikkus / 5, ma = THREE.MathUtils.degToRad(mk.suund);
+  const msuund = new THREE.Vector2(Math.cos(ma), Math.sin(ma)), mkesk = m0.clone().addScaledVector(msuund, mk.pikkus / 2);
+  for (let i = 0; i < 5; i++) {
+    const loik = new THREE.Mesh(new THREE.BoxGeometry(lk, 0.15, 0.5), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x222222 : 0xffffff }));
+    const p = m0.clone().addScaledVector(msuund, lk * (i + 0.5));
+    loik.position.set(p.x, 0.08, -p.y);
+    loik.rotation.y = ma;
+    g.add(loik);
+  }
+  g.add(new THREE.HemisphereLight(0xffffff, 0x556644, 2.2));
+  const paike = new THREE.DirectionalLight(0xffffff, 2.2);
+  paike.position.set(-30, 60, 40); // lõuna-edela poolt
+  g.add(paike);
+  const kesk = majaKuju.reduce((s, p) => s.add(p), new THREE.Vector2()).divideScalar(majaKuju.length);
+  g.userData = { klikitav: majaG.children, majaKohal: new THREE.Vector3(kesk.x, h + 2, -kesk.y), kihid: { piir: piirG, aed: aedG, puud: puudG, fotod: fotoG },
+    mootkavaKohal: new THREE.Vector3(mkesk.x, 1.4, -mkesk.y), kiilud, fotoNupud, valiKiil };
+  return g;
+}
+function kataOrto(img) { // katab ortofotol asjad (KRUNT.orto.kata) kõrvalt võetud maapinna mustriga
+  const cv = document.createElement("canvas");
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const cx = cv.getContext("2d");
+  cx.drawImage(img, 0, 0);
+  for (const { ala, proov: [x, y, w, h] } of KRUNT.orto.kata) {
+    const tk = document.createElement("canvas");
+    tk.width = w; tk.height = h;
+    tk.getContext("2d").drawImage(cv, x, y, w, h, 0, 0, w, h);
+    cx.fillStyle = cx.createPattern(tk, "repeat");
+    cx.beginPath();
+    ala.forEach(([px, py]) => cx.lineTo(px, py));
+    cx.closePath();
+    cx.fill();
+  }
+  return cv;
+}
+const vihjeEl = document.getElementById("vihje"), legendEl = document.getElementById("legend");
+legendEl.addEventListener("click", (e) => { // legendi rida peidab/näitab oma kihi
+  const b = e.target.closest("button[data-kiht]");
+  if (!b || !krunt) return;
+  b.classList.toggle("on");
+  krunt.userData.kihid[b.dataset.kiht].visible = b.classList.contains("on");
+});
+const VIHJE_TUBA = vihjeEl.innerHTML;
+// ilmakaarte nool: pöörleb kaameraga; klõps keerab kaardi põhi üles (vaade lõuna poolt), kaugus jääb samaks
+const kompassEl = document.getElementById("kompass"), kompassSvg = kompassEl.querySelector("svg");
+function kruntPohjaPoole(kaug) {
+  const d = controls.enableDamping;
+  controls.enableDamping = false; controls.update(); // kustutab lohistamise järelhoo, muidu pöörab see vaate kohe tagasi
+  camera.position.set(-0.1, 0.76, 0.64).normalize().multiplyScalar(kaug).add(controls.target);
+  controls.update();
+  controls.enableDamping = d;
+}
+kompassEl.addEventListener("click", () => kruntPohjaPoole(camera.position.distanceTo(controls.target)));
+function uuendaKompass() {
+  camera.getWorldDirection(fwd);
+  kompassSvg.style.transform = `rotate(${Math.atan2(-fwd.x, -fwd.z)}rad)`; // põhi (−z) ekraanil: üles = f·n, paremale = r·n
+}
+const sisene = () => laeTuba("trepikoda"); // maja uksest sisse: trepikoja esimene vaade on „Välisuks“
+function laeKrunt() {
+  if (krundil) return;
+  krundil = true; tuba = null; lend = null; kiirus = 0;
+  if (splat) { scene.remove(splat); splat.dispose?.(); splat = null; }
+  sparkNahtav(false); // Spark'i renderdaja hoiab muidu toa viimast kaadrit alles (tume kogu aias, kui lahkuda liikumise ajal)
+  renderer.domElement.style.visibility = ""; // kui toa laadimine katkestati
+  statusEl.textContent = "Laen kaarti…";
+  statusEl.style.display = "";
+  if (!krunt) krunt = ehitaKrunt(); else statusEl.style.display = "none";
+  scene.add(krunt);
+  camera.fov = 45; camera.near = 0.5; camera.far = 500; camera.updateProjectionMatrix();
+  Object.assign(controls, { rotateSpeed: 0.6, enableZoom: true, enablePan: true, screenSpacePanning: false,
+    minDistance: 12, maxDistance: 160, maxPolarAngle: 1.4 }); // ei lase maa alla vaadata
+  // lõuna poolt, põhi jääb ülespoole; kitsal (püsti) ekraanil kaugemalt, et kogu krunt mahuks
+  const kaug = 82 * Math.max(1, 0.8 / (innerWidth / innerHeight)); // camera.aspect pole käivitusel veel seatud
+  controls.target.set(0, 0, 3); // veidi krundi keskpunktist lõuna pool, et ka mõõtkava jääks pildile
+  kruntPohjaPoole(kaug);
+  document.getElementById("pealkiri").textContent = `Krunt · ${KRUNT.pindala} m²`;
+  vihjeEl.innerHTML = " · lohista = pööra · ratas/näpud = suumi<br>Hooned ja puud on lihtsustatud. Klõpsa majal, et minna sisse.";
+  legendEl.hidden = false;
+  kompassEl.hidden = false;
+  document.querySelectorAll("#toad button").forEach((b) => b.classList.toggle("on", b.dataset.tuba === "krunt"));
+  ui.querySelectorAll("button.vaade").forEach((b) => b.remove());
+  fotoBtn.hidden = true;
+  const b = document.createElement("button");
+  b.textContent = "🚪 Sisene majja";
+  b.onclick = sisene;
+  krunt.userData.sisene = b;
+  kruntSildid();
+  uuendaPuuArvud(KRUNT.puud.map((p) => p[2]));
+  const u = new URL(location.href);
+  u.searchParams.set("tuba", "krunt");
+  u.searchParams.delete("v");
+  history.replaceState(null, "", u);
+}
+const silt = (tekst) => Object.assign(document.createElement("span"), { className: "silt", textContent: tekst });
+function kruntSildid() { // „Sisene majja“, mõõtkava silt ja 📷 nupud
+  SILDID = [{ p: krunt.userData.majaKohal, el: krunt.userData.sisene, max: 1e9 }, { p: krunt.userData.mootkavaKohal, el: silt("10 m"), max: 1e9 },
+    ...krunt.userData.fotoNupud];
+  sildidEl.replaceChildren(...SILDID.map((s) => s.el));
+}
+function uuendaPuuArvud(liigid) { // legendis nt „2 puud · 1 kuusk · 4 õunapuud“
+  const n = {};
+  liigid.forEach((l) => { n[l] = (n[l] || 0) + 1; });
+  document.getElementById("puuArvud").textContent = Object.keys(PUULIIGID).filter((l) => n[l])
+    .map((l) => `${n[l]} ${n[l] === 1 ? PUULIIGID[l].nimi.toLowerCase() : PUULIIGID[l].osastav}`).join(" · ");
+}
+function lahkuKrundilt() {
+  if (!krundil) return;
+  krundil = false;
+  scene.remove(krunt);
+  camera.fov = 70; camera.near = 0.05; camera.far = 100; camera.updateProjectionMatrix();
+  Object.assign(controls, { rotateSpeed: -0.35, enableZoom: false, enablePan: false, minDistance: 0, maxDistance: Infinity, maxPolarAngle: Math.PI });
+  vihjeEl.innerHTML = VIHJE_TUBA;
+  legendEl.hidden = true;
+  kompassEl.hidden = true;
+  sparkNahtav(true);
+}
+function sparkNahtav(v) { // Spark lisab SparkRendereri stseeni ise esimese splati juures
+  scene.children.forEach((c) => { if (c instanceof SparkRenderer) c.visible = v; });
+}
+// Toavahetus: Spark näitab pärast uue splati laadimist veel hetke (vahel kauem) eelmise toa sorteeritud kaadrit.
+// Lõuend on peidus, kuni Spark'i kuvatud andmetes on ainult uue toa splat (Spark 0.1.10 sisemine olek), kuni 5 s.
+function sparkPuhas(s) {
+  const r = scene.children.find((c) => c instanceof SparkRenderer);
+  if (!r) return true; // esimene tuba: renderdaja tekib alles esimesel joonistamisel, vana kaadrit pole
+  const m = r.viewpoint?.display?.accumulator?.mapping;
+  return !m || (m.length > 0 && m.every((x) => x.node === s));
+}
+function ootaPuhast(s, t0 = performance.now(), nugi = false) {
+  if (splat !== s || krundil) return; // vahepeal mindi mujale
+  const aeg = performance.now() - t0;
+  if (sparkPuhas(s) || aeg > 5000) {
+    statusEl.style.display = "none";
+    renderer.domElement.style.visibility = "";
+    return;
+  }
+  if (aeg > 1000 && !nugi) { // jäi kinni: lase Spark'il splatid uuesti koguda ja sorteerida
+    scene.children.forEach((c) => { if (c instanceof SparkRenderer) c.needsUpdate = true; });
+    nugi = true;
+  }
+  setTimeout(() => ootaPuhast(s, t0, nugi), 50);
+}
+// klõps (mitte lohistus) majal viib sisse
+const ray = new THREE.Raycaster(), hiir = new THREE.Vector2();
+let alla = null;
+canvas.addEventListener("pointerdown", (e) => { alla = [e.clientX, e.clientY]; });
+canvas.addEventListener("pointerup", (e) => {
+  if (!krundil || !alla || Math.hypot(e.clientX - alla[0], e.clientY - alla[1]) > 6) return;
+  hiir.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(hiir, camera);
+  const kiil = krunt.userData.kihid.fotod.visible && ray.intersectObjects(krunt.userData.kiilud, false)[0];
+  if (kiil) { avaAiaFoto(kiil.object.userData.k); return; }
+  if (ray.intersectObjects(krunt.userData.klikitav, false).length) sisene();
+});
+
+const fwd = new THREE.Vector3();
+const tmpP = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+let lend = null;   // käimasolev sujuv üleminek vaatenurkade vahel
+let kiirus = 0;    // ratta/näppude liikumise hoog (sujub välja)
+
+function rakenda(p, q) {
+  camera.position.copy(p);
+  camera.quaternion.copy(q);
+  camera.getWorldDirection(fwd);
+  controls.target.copy(camera.position).addScaledVector(fwd, 0.01);
+  controls.update();
+}
+function seaVaade(v, kohe = false) {
+  praegu = VAATED.indexOf(v);
+  document.querySelectorAll("#ui button.vaade").forEach((b, i) => b.classList.toggle("on", i === praegu));
+  const fb = document.querySelector("#ui button.foto");
+  if (fb) fb.hidden = !v.foto; // lisanurgal pole päris fotot
+  kiirus = 0;
+  const p1 = new THREE.Vector3(...v.p), q1 = new THREE.Quaternion(...v.q);
+  if (kohe) { lend = null; rakenda(p1, q1); return; }
+  const kestus = Math.min(1600, 500 + 300 * camera.position.distanceTo(p1)); // ms, kaugemale kauem
+  lend = { p0: camera.position.clone(), q0: camera.quaternion.clone(), p1, q1, t0: performance.now(), kestus };
+}
+controls.addEventListener("start", () => { lend = null; }); // lohistus katkestab ülemineku
+
+// Liikumispiir: fotode kohtadest kaugemale kui PIIR ei saa minna (seal tekivad kõige hullemad triibud)
+const PIIR = 0.6; // meetrit
+const kaugus = (p) => Math.min(...KOHAD.map((k) => Math.hypot(p.x - k[0], p.z - k[2])));
+function liigu(d) {
+  camera.getWorldDirection(fwd);
+  fwd.y = 0; fwd.normalize();
+  tmpP.copy(camera.position).addScaledVector(fwd, d);
+  if (kaugus(tmpP) > PIIR && kaugus(tmpP) >= kaugus(camera.position)) { kiirus = 0; return; }
+  camera.position.copy(tmpP);
+  controls.target.addScaledVector(fwd, d);
+}
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (!lend) kiirus -= e.deltaY * 0.0003; }, { passive: false });
+let pinch = null;
+canvas.addEventListener("touchmove", (e) => {
+  if (e.touches.length !== 2) { pinch = null; return; }
+  const [a, b] = e.touches;
+  const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  if (pinch !== null && !lend) kiirus += (d - pinch) * 0.0015;
+  pinch = d;
+}, { passive: true });
+
+const ui = document.getElementById("ui");
+const fotoBtn = document.createElement("button");
+fotoBtn.textContent = "📷 Vaata fotot";
+fotoBtn.className = "foto";
+fotoBtn.onclick = () => avaFoto(0);
+ui.appendChild(fotoBtn);
+// Toavalik: vahetab 3D-mudeli ja vaatenurganupud
+const toadEl = document.getElementById("toad");
+const krundiBtn = document.createElement("button");
+krundiBtn.textContent = "Krunt";
+krundiBtn.dataset.tuba = "krunt";
+krundiBtn.onclick = laeKrunt;
+toadEl.appendChild(krundiBtn);
+Object.entries(TOAD).forEach(([id, t]) => {
+  const b = document.createElement("button");
+  b.textContent = t.nimi;
+  b.dataset.tuba = id;
+  b.onclick = () => { if (TOAD[id] !== tuba) laeTuba(id, params.get("v")); };
+  toadEl.appendChild(b);
+});
+// „Muud ruumid“: väikesed ruumid, millest on ainult fotod
+const muudEl = document.getElementById("muud");
+const muudBtn = document.createElement("button");
+muudBtn.textContent = "Muud ruumid ▾";
+muudBtn.onclick = (e) => {
+  e.stopPropagation();
+  muudEl.hidden = !muudEl.hidden;
+  if (!muudEl.hidden) // nupu alla, aga ekraani piires
+    muudEl.style.left = Math.max(16, Math.min(muudBtn.getBoundingClientRect().left, innerWidth - muudEl.offsetWidth - 16)) + "px";
+};
+toadEl.appendChild(muudBtn);
+Object.entries(LISARUUMID).forEach(([id, r]) => {
+  const b = document.createElement("button");
+  b.innerHTML = `${r.nimi} <small>· ${r.fotod.length} fotot</small>`;
+  b.onclick = () => { muudEl.hidden = true; avaRuum(id); };
+  muudEl.appendChild(b);
+});
+addEventListener("click", (e) => { if (!muudEl.contains(e.target)) muudEl.hidden = true; });
+if (params.get("silumine") === "1") window.__tuur = { THREE, camera, scene, get splat() { return splat; } }; // ainult testimiseks
+// Vaikimisi toa „vaikimisi“ versioon (elutoal v3 refined, teistel v1) · ?tuba=kook avab köögi · ?v=v2 avab elutoa v2
+// Avaleht (30.11, Maert): ilma ?tuba ja ?v-ta avaneb krundi kaart, klõps majal viib sisse. ?tuba=krunt avab samuti kaardi.
+const algTuba = params.get("tuba");
+if (algTuba === "krunt" || (!algTuba && !params.get("v"))) laeKrunt(); else laeTuba(algTuba, params.get("v"));
+
+// „Vaata fotot“: päris foto viimati valitud vaatenurgast; nooled vahetavad fotot ja 3D-vaadet koos
+const fotoEl = document.getElementById("foto");
+const fotoImg = fotoEl.querySelector("img");
+const fotoCap = fotoEl.querySelector("figcaption");
+// samm: 0 = praegune vaade, -1/+1 = eelmine/järgmine foto (lisanurgad jäävad vahele)
+const edasiEl = fotoEl.querySelector(".edasi");
+let galerii = null; // { id, k }, kui aknas on väikese ruumi fotod (mitte toa vaatenurgad)
+function avaRuum(id, k = 0) {
+  const r = LISARUUMID[id];
+  k = (k + r.fotod.length) % r.fotod.length;
+  galerii = { id, k };
+  fotoImg.src = "fotod/" + r.fotod[k];
+  fotoImg.alt = `Päris foto: ${r.nimi} ${k + 1}`;
+  fotoCap.textContent = `${r.nimi} · päris foto ${k + 1}/${r.fotod.length}`;
+  edasiEl.replaceChildren(...(r.lingid || []).map((l) => {
+    const b = document.createElement("button");
+    b.textContent = l.tekst;
+    b.onclick = (e) => { e.stopPropagation(); avaRuum(l.ruum); };
+    return b;
+  }));
+  fotoEl.hidden = false;
+}
+const sammu = (s) => (galerii ? (galerii.aed ? avaAiaFoto(galerii.k + s) : avaRuum(galerii.id, galerii.k + s)) : avaFoto(s));
+function avaAiaFoto(k) { // krundi fotopunktid: nooled käivad läbi kõik aia fotod
+  const f = KRUNT.fotod;
+  k = (k + f.length) % f.length;
+  galerii = { aed: true, k };
+  fotoImg.src = "../krunt/fotod/" + f[k].foto;
+  fotoImg.alt = "Päris foto: " + f[k].nimi;
+  fotoCap.textContent = `${f[k].nimi} · päris foto${f[k].suvi ? " (suvel)" : ""} ${k + 1}/${f.length}`;
+  edasiEl.replaceChildren();
+  krunt.userData.valiKiil(k);
+  fotoEl.hidden = false;
+}
+function avaFoto(samm) {
+  galerii = null;
+  edasiEl.replaceChildren();
+  const f = VAATED.filter((v) => v.foto);
+  let k = f.indexOf(VAATED[praegu]);
+  if (k < 0) k = 0;
+  k = (k + samm + f.length) % f.length;
+  const v = f[k];
+  seaVaade(v);
+  fotoImg.src = "fotod/" + v.foto;
+  fotoImg.alt = "Päris foto: " + v.nimi;
+  fotoCap.textContent = `Päris foto · ${v.nimi} (${k + 1}/${f.length})`;
+  fotoEl.hidden = false;
+}
+const sulgeFoto = () => { fotoEl.hidden = true; };
+fotoEl.querySelector(".x").onclick = sulgeFoto;
+fotoEl.querySelector(".eel").onclick = () => sammu(-1);
+fotoEl.querySelector(".jar").onclick = () => sammu(1);
+fotoEl.addEventListener("click", (e) => { if (e.target === fotoEl || e.target.tagName === "FIGURE") sulgeFoto(); });
+addEventListener("keydown", (e) => {
+  if (fotoEl.hidden) return;
+  if (e.key === "Escape") sulgeFoto();
+  else if (e.key === "ArrowLeft") sammu(-1);
+  else if (e.key === "ArrowRight") sammu(1);
+});
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+renderer.setAnimationLoop(() => {
+  if (lend) {
+    const k = Math.min(1, (performance.now() - lend.t0) / lend.kestus);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // pehme algus ja lõpp
+    tmpP.lerpVectors(lend.p0, lend.p1, e);
+    tmpQ.slerpQuaternions(lend.q0, lend.q1, e);
+    rakenda(tmpP, tmpQ);
+    if (k === 1) lend = null;
+  } else if (!krundil && Math.abs(kiirus) > 1e-4) { // krundil suumib ratas OrbitControlsiga
+    liigu(kiirus);
+    kiirus *= 0.85;
+  }
+  controls.update();
+  uuendaSildid();
+  if (krundil) uuendaKompass();
+  renderer.render(scene, camera);
+});
+setTimeout(() => { if (statusEl.textContent.startsWith("Laen")) statusEl.style.display = "none"; }, 8000);
+</script>
+</body>
+</html>
